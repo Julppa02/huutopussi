@@ -1,0 +1,4184 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Huutopussi – Suomalainen parikorttipeli</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- PeerJS for direct browser-to-browser online multiplayer -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --felt-center: #13684d;
+      --felt-mid: #0c4837;
+      --felt-edge: #06251d;
+      --glass-top: rgba(18, 25, 39, 0.8);
+      --glass-bot: rgba(10, 15, 25, 0.9);
+      --gold-light: #fde68a;
+      --gold-mid: #f59e0b;
+      --gold-dark: #b45309;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background:
+        radial-gradient(circle at 20% 0%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
+        radial-gradient(circle at 85% 15%, rgba(245, 158, 11, 0.09) 0%, transparent 42%),
+        radial-gradient(circle at 50% 100%, #0f172a 0%, #060911 100%);
+      background-color: #060911;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .font-serif-title {
+      font-family: 'Playfair Display', Georgia, serif;
+      letter-spacing: -0.015em;
+    }
+
+    /* Modern Frosted Glass & Casino Felt Surfaces */
+    .wood-panel {
+      background: linear-gradient(180deg, var(--glass-top) 0%, var(--glass-bot) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    }
+
+    .table-felt {
+      background-color: var(--felt-edge);
+      background-image:
+        radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0),
+        radial-gradient(ellipse at 50% 44%, var(--felt-center) 0%, var(--felt-mid) 56%, var(--felt-edge) 100%);
+      background-size: 18px 18px, 100% 100%;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        inset 0 0 85px rgba(2, 12, 9, 0.65),
+        inset 0 0 0 1px rgba(52, 211, 153, 0.18),
+        0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .felt-center-ring {
+      position: absolute;
+      inset: 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.04) 0%, transparent 72%);
+      pointer-events: none;
+    }
+
+    /* Active Turn Ring */
+    @keyframes activePulse {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.9), 0 0 18px rgba(251, 191, 36, 0.38); }
+      50% { box-shadow: 0 0 0 2.5px rgba(253, 224, 71, 1), 0 0 26px rgba(251, 191, 36, 0.62); }
+    }
+    .active-turn-ring {
+      border-color: rgba(251, 191, 36, 0.95) !important;
+      animation: activePulse 1.8s ease-in-out infinite;
+    }
+
+    /* Modern Tactile Buttons */
+    .btn-gold {
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #d97706 100%);
+      color: #1c1003;
+      border: 1px solid rgba(254, 243, 199, 0.75);
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.16s ease, box-shadow 0.16s ease;
+      cursor: pointer;
+    }
+    .btn-gold:hover:not(:disabled) {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px rgba(245, 158, 11, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+    .btn-gold:active:not(:disabled) {
+      transform: translateY(1px) scale(0.985);
+    }
+    .btn-gold:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #ecfdf5;
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.16s ease, box-shadow 0.16s ease;
+      cursor: pointer;
+    }
+    .btn-emerald:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px rgba(16, 185, 129, 0.34);
+    }
+    .btn-emerald:active:not(:disabled) {
+      transform: translateY(1px) scale(0.985);
+    }
+    .btn-emerald:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-subtle {
+      background: rgba(255, 255, 255, 0.07);
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-subtle:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .btn-subtle:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .btn-subtle:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    /* Modern Playing Cards */
+    .playing-card {
+      position: relative;
+      background: linear-gradient(160deg, #ffffff 0%, #f8fafc 70%, #eef2f6 100%);
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      box-shadow:
+        0 8px 20px rgba(2, 6, 23, 0.45),
+        0 1px 2px rgba(2, 6, 23, 0.3),
+        inset 0 1px 0 #ffffff;
+      user-select: none;
+      flex-shrink: 0;
+      transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.15), box-shadow 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+    }
+
+    .playing-card.red {
+      color: #e11d48;
+    }
+
+    .playing-card.black {
+      color: #0f172a;
+    }
+
+    .playing-card.playable {
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      .playing-card.playable:hover {
+        transform: translateY(-16px) scale(1.045);
+        box-shadow:
+          0 18px 30px rgba(2, 6, 23, 0.58),
+          0 0 0 2px rgba(251, 191, 36, 0.92);
+        z-index: 40 !important;
+      }
+    }
+
+    .playing-card.selected {
+      transform: translateY(-18px) scale(1.045);
+      box-shadow:
+        0 18px 32px rgba(2, 6, 23, 0.6),
+        0 0 0 2.5px #fbbf24,
+        0 0 20px rgba(251, 191, 36, 0.35);
+      z-index: 45 !important;
+    }
+
+    .playing-card.received-highlight {
+      box-shadow:
+        0 10px 22px rgba(16, 185, 129, 0.4),
+        0 0 0 2.5px #34d399;
+    }
+
+    .playing-card.disabled-card {
+      filter: brightness(0.62) saturate(0.65);
+      cursor: not-allowed;
+    }
+
+    .playing-card.winning-trick-card {
+      box-shadow:
+        0 0 0 2.5px #fbbf24,
+        0 12px 28px rgba(251, 191, 36, 0.4);
+    }
+
+    .card-back {
+      background:
+        radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.22) 1px, transparent 1.5px),
+        repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 2px, transparent 2px, transparent 6px),
+        linear-gradient(155deg, #1e293b 0%, #0f172a 100%);
+      background-size: 8px 8px, 100% 100%, 100% 100%;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-radius: 6px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+    }
+
+    .hand-card-size {
+      width: 62px;
+      height: 92px;
+    }
+
+    .trick-card-size {
+      width: 56px;
+      height: 82px;
+    }
+
+    @media (min-width: 640px) {
+      .trick-card-size {
+        width: 72px;
+        height: 106px;
+      }
+    }
+
+    /* Temporary Floating Speech Bubble (Bidding, Trump Asks & Answers) */
+    @keyframes speechBubbleTemp {
+      0% { opacity: 0; transform: translate(-50%, 8px) scale(0.7); }
+      10% { opacity: 1; transform: translate(-50%, -2px) scale(1.06); }
+      18% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+    }
+
+    .speech-bubble-floating {
+      position: absolute;
+      bottom: calc(100% + 7px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      pointer-events: none;
+      animation: speechBubbleTemp var(--bubble-dur, 2.7s) cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+    }
+
+    .speech-bubble {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.8rem;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+
+    .speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid var(--bubble-bg, #ffffff);
+    }
+
+    .speech-bubble-bid {
+      --bubble-bg: #fcd34d;
+      background: linear-gradient(135deg, #fef3c7 0%, #fcd34d 100%);
+      color: #451a03;
+      border: 1px solid rgba(254, 243, 199, 0.9);
+    }
+
+    .speech-bubble-pass {
+      --bubble-bg: #cbd5e1;
+      background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 100%);
+      color: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+    }
+
+    .speech-bubble-ban {
+      --bubble-bg: #fca5a5;
+      background: linear-gradient(135deg, #fee2e2 0%, #fca5a5 100%);
+      color: #7f1d1d;
+      border: 1px solid rgba(254, 202, 202, 0.85);
+    }
+
+    .speech-bubble-ask {
+      --bubble-bg: #7dd3fc;
+      background: linear-gradient(135deg, #e0f2fe 0%, #7dd3fc 100%);
+      color: #082f49;
+      border: 1px solid rgba(224, 242, 254, 0.95);
+    }
+
+    .speech-bubble-yes {
+      --bubble-bg: #6ee7b7;
+      background: linear-gradient(135deg, #d1fae5 0%, #6ee7b7 100%);
+      color: #064e3b;
+      border: 1px solid rgba(209, 250, 229, 0.95);
+    }
+
+    .speech-bubble-no {
+      --bubble-bg: #e2e8f0;
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      color: #334155;
+      border: 1px solid rgba(241, 245, 249, 0.9);
+    }
+
+    .speech-bubble-trump {
+      --bubble-bg: #f59e0b;
+      background: linear-gradient(135deg, #fef08a 0%, #f59e0b 100%);
+      color: #271102;
+      border: 1px solid rgba(254, 249, 195, 0.95);
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.45);
+    }
+
+    /* Prominent Trump Announcement Banner */
+    @keyframes trumpBannerPop {
+      0% { opacity: 0; transform: translate(-50%, -18px) scale(0.86); }
+      12% { opacity: 1; transform: translate(-50%, 2px) scale(1.03); }
+      20% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      84% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
+    }
+
+    .trump-announce-banner {
+      position: absolute;
+      top: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 48;
+      pointer-events: none;
+      animation: trumpBannerPop 3.6s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    }
+
+    /* Floating Emoji Reaction Bubble */
+    @keyframes reactionPop {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.45); }
+      16% { opacity: 1; transform: translate(-50%, -6px) scale(1.18); }
+      28% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+      80% { opacity: 1; transform: translate(-50%, -12px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -26px) scale(0.85); }
+    }
+
+    .reaction-bubble {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      z-index: 50;
+      pointer-events: none;
+      font-size: 1.75rem;
+      line-height: 1;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+      animation: reactionPop 2.8s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    }
+
+    /* Directional Card Throw Animations (From Player Hand to Felt) */
+    @keyframes throwFromBottom {
+      0% { opacity: 0.25; transform: translate(0, 125px) scale(1.06) rotate(-9deg); filter: drop-shadow(0 18px 18px rgba(0,0,0,0.55)); }
+      65% { opacity: 1; transform: translate(0, -6px) scale(1.02) rotate(1.5deg); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+    }
+    @keyframes throwFromTop {
+      0% { opacity: 0.25; transform: translate(0, -120px) scale(0.82) rotate(10deg); filter: drop-shadow(0 16px 16px rgba(0,0,0,0.55)); }
+      65% { opacity: 1; transform: translate(0, 5px) scale(1.02) rotate(-1.5deg); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+    }
+    @keyframes throwFromLeft {
+      0% { opacity: 0.25; transform: translate(-145px, 14px) scale(0.82) rotate(-18deg); filter: drop-shadow(0 16px 16px rgba(0,0,0,0.55)); }
+      65% { opacity: 1; transform: translate(6px, -2px) scale(1.02) rotate(2deg); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+    }
+    @keyframes throwFromRight {
+      0% { opacity: 0.25; transform: translate(145px, 14px) scale(0.82) rotate(18deg); filter: drop-shadow(0 16px 16px rgba(0,0,0,0.55)); }
+      65% { opacity: 1; transform: translate(-6px, -2px) scale(1.02) rotate(-2deg); }
+      100% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+    }
+
+    .throw-from-bottom { animation: throwFromBottom 0.4s cubic-bezier(0.18, 0.9, 0.28, 1.04) both; }
+    .throw-from-top { animation: throwFromTop 0.4s cubic-bezier(0.18, 0.9, 0.28, 1.04) both; }
+    .throw-from-left { animation: throwFromLeft 0.4s cubic-bezier(0.18, 0.9, 0.28, 1.04) both; }
+    .throw-from-right { animation: throwFromRight 0.4s cubic-bezier(0.18, 0.9, 0.28, 1.04) both; }
+
+    /* Won Tricks Criss-Cross Stack (Alternating Crosswise Packets) */
+    .won-tricks-pile {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 640px) {
+      .won-tricks-pile {
+        width: 44px;
+        height: 44px;
+      }
+    }
+
+    .won-trick-packet {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 21px;
+      height: 30px;
+      border-radius: 4px;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.25) 1px, transparent 1.5px),
+        repeating-linear-gradient(135deg, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 2px, transparent 2px, transparent 5px),
+        linear-gradient(155deg, #1e293b 0%, #0f172a 100%);
+      background-size: 7px 7px, 100% 100%, 100% 100%;
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(15, 23, 42, 0.7);
+    }
+
+    @media (min-width: 640px) {
+      .won-trick-packet {
+        width: 25px;
+        height: 35px;
+      }
+    }
+
+    @keyframes trickStackDrop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(1.38) rotate(var(--rot, 0deg)); }
+      100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(var(--rot, 0deg)); }
+    }
+
+    .won-trick-packet.newest {
+      animation: trickStackDrop 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.08) both;
+    }
+
+    /* Shuffle & Deal Table Animation */
+    @keyframes shuffleHalfLeft {
+      0%, 100% { transform: translate(-50%, -50%) translateX(0) rotate(0deg); }
+      28% { transform: translate(-50%, -50%) translateX(-28px) rotate(-10deg); }
+      52% { transform: translate(-50%, -50%) translateX(-4px) rotate(-2deg); }
+      76% { transform: translate(-50%, -50%) translateX(-24px) rotate(-8deg); }
+    }
+
+    @keyframes shuffleHalfRight {
+      0%, 100% { transform: translate(-50%, -50%) translateX(0) rotate(0deg); }
+      28% { transform: translate(-50%, -50%) translateX(28px) rotate(10deg); }
+      52% { transform: translate(-50%, -50%) translateX(4px) rotate(2deg); }
+      76% { transform: translate(-50%, -50%) translateX(24px) rotate(8deg); }
+    }
+
+    @keyframes dealCardFly {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.95) rotate(0deg); }
+      12% { opacity: 1; }
+      82% { opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(0.75) rotate(var(--drot, 160deg)); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(0.55) rotate(var(--drot, 180deg)); }
+    }
+
+    @keyframes handDealCascade {
+      0% { opacity: 0; transform: translateY(-28px) scale(0.84); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .shuffle-left-anim {
+      animation: shuffleHalfLeft 0.72s ease-in-out 1;
+    }
+
+    .shuffle-right-anim {
+      animation: shuffleHalfRight 0.72s ease-in-out 1;
+    }
+
+    .deal-fly-card {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 64px;
+      opacity: 0;
+      animation: dealCardFly 0.44s cubic-bezier(0.22, 0.85, 0.32, 1) forwards;
+    }
+
+    .hand-deal-enter {
+      animation: handDealCascade 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+    }
+
+    @keyframes modalIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-card-anim {
+      animation: modalIn 0.18s ease-out;
+    }
+
+    /* Scrollbar styling for modals */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-dvh flex flex-col">
+  <div id="app" class="flex-1 flex flex-col w-full min-h-dvh"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-[92vw] max-w-md"></div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. CONSTANTS & HUUTOPUSSI RULES METADATA
+    // =========================================================================
+
+    const SUITS = ['S', 'C', 'D', 'H'];
+    // Strength order strongest -> weakest: A, 10, K, Q, J, 9, 8, 7, 6
+    const RANKS = ['A', '10', 'K', 'Q', 'J', '9', '8', '7', '6'];
+
+    const RANK_STRENGTH = {
+      A: 9, '10': 8, K: 7, Q: 6, J: 5, '9': 4, '8': 3, '7': 2, '6': 1,
+    };
+
+    const RANK_POINTS = {
+      A: 11, '10': 10, K: 4, Q: 3, J: 2, '9': 0, '8': 0, '7': 0, '6': 0,
+    };
+
+    const SUIT_META = {
+      S: { symbol: '♠', emoji: '♠️', name: 'Pata', colorClass: 'black', points: 40, badgeBg: 'bg-slate-200 text-slate-900' },
+      C: { symbol: '♣', emoji: '♣️', name: 'Risti', colorClass: 'black', points: 60, badgeBg: 'bg-slate-200 text-slate-900' },
+      D: { symbol: '♦', emoji: '♦️', name: 'Ruutu', colorClass: 'red', points: 80, badgeBg: 'bg-red-100 text-red-700' },
+      H: { symbol: '♥', emoji: '♥️', name: 'Hertta', colorClass: 'red', points: 100, badgeBg: 'bg-red-100 text-red-700' },
+    };
+
+    const SEAT_LABELS = ['Etelä', 'Länsi', 'Pohjoinen', 'Itä'];
+    const BOT_NAMES = ['Botti-Matti', 'Botti-Maija', 'Botti-Kalle', 'Botti-Liisa'];
+    const REACTION_EMOJIS = ['👍', '👏', '😂', '😮', '🔥', '😅', '🤔', '😤'];
+    const PEER_PREFIX = 'huutopussi-fi-v2-room-';
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+
+    function generateClientId() {
+      try {
+        const stored = sessionStorage.getItem('huutopussi_uid');
+        if (stored) return stored;
+        const fresh = 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        sessionStorage.setItem('huutopussi_uid', fresh);
+        return fresh;
+      } catch (_) {
+        return 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      }
+    }
+
+    const uiState = {
+      screen: 'loading', // 'loading' | 'home' | 'room'
+      transport: 'p2p',  // 'firestore' | 'p2p' | 'local'
+      user: { uid: generateClientId() },
+      nickname: (() => {
+        try { return localStorage.getItem('huutopussi_nick') || ''; } catch (_) { return ''; }
+      })(),
+      invitedRoomCode: '',
+      joinInputCode: '',
+      busy: false,
+
+      // Room state
+      roomCode: null,
+      roomData: null,
+
+      // Firestore handles (if running inside cloud preview environment)
+      fb: null,
+      unsubRoom: null,
+
+      // PeerJS handles (standalone / internet multiplayer)
+      peer: null,
+      hostConn: null,
+      clientConns: {}, // uid -> DataConnection
+
+      // Interactive UI selections
+      selectedCards: [],
+      bidAmount: 60,
+      raiseAmount: 60,
+      openModal: null, // null | 'rules' | 'scoreboard' | 'ask' | 'log'
+      reactionPickerOpen: false,
+
+      // Audio, bubbles & animations
+      soundEnabled: (() => {
+        try { return localStorage.getItem('huutopussi_sound') !== '0'; } catch (_) { return true; }
+      })(),
+      seenReactionIds: {},
+      activeReactions: {},      // seatIdx -> { id, emoji, expiresAt }
+      seenSpeechIds: {},
+      activeSpeechBubbles: {},  // seatIdx -> { id, label, kind, durationMs, expiresAt }
+      seenTrumpDealKey: null,
+      seenTrumpCount: 0,
+      trumpAnnouncement: null,  // { id, suit, team, seat, playerName, points, type, expiresAt }
+      seenTrickCardKeys: [],
+      newlyPlayedTrickKey: null,
+      prevWonCounts: [0, 0, 0, 0],
+      newestWonSeat: null,
+      animatedDealKey: null,
+      dealAnimActive: false,
+      dealAnimUntil: 0,
+      prevSoundSnapshot: null,
+
+      // Timers
+      botTimer: null,
+      trickClearTimer: null,
+      dealAnimTimer: null,
+      resizeTimer: null,
+    };
+
+    // =========================================================================
+    // 3. UTILITIES, INVITE LINKS, SOUND ENGINE & ANIMATION PROCESSORS
+    // =========================================================================
+
+    function deepClone(obj) {
+      return obj === undefined ? undefined : JSON.parse(JSON.stringify(obj));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function suitIconHtml(suit) {
+      const m = SUIT_META[suit];
+      if (!m) return '';
+      return `<span class="inline-block leading-none" aria-label="${m.name}">${m.emoji}</span>`;
+    }
+
+    function showToast(message, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const el = document.createElement('div');
+      const tone = type === 'error'
+        ? 'bg-red-950/92 border-red-400/50 text-red-100'
+        : type === 'success'
+          ? 'bg-emerald-950/92 border-emerald-400/50 text-emerald-100'
+          : 'bg-slate-900/92 border-amber-300/40 text-amber-50';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-2xl text-xs sm:text-sm font-semibold text-center backdrop-blur-md transition-all duration-200 ${tone}`;
+      el.textContent = message;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(successMsg || 'Kopioitu leikepöydälle!', 'success');
+          return;
+        }
+      } catch (_) {}
+      showToast('Kopiointi ei onnistunut – kopioi koodi käsin.', 'error');
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < 5; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
+    }
+
+    function buildInviteUrl(code) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('room', code);
+        return u.toString();
+      } catch (_) {
+        return code;
+      }
+    }
+
+    function readInviteCodeFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const code = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (code.length >= 4) {
+          uiState.invitedRoomCode = code;
+          uiState.joinInputCode = code;
+        }
+      } catch (_) {}
+    }
+
+    function syncRoomQueryParam(code) {
+      try {
+        const u = new URL(window.location.href);
+        if (code) u.searchParams.set('room', code);
+        else u.searchParams.delete('room');
+        window.history.replaceState({}, '', u.toString());
+      } catch (_) {}
+    }
+
+    // Web Audio Synthesizer for Tactile Card & Game SFX (no external audio URLs)
+    const SFX = {
+      ctx: null,
+      ensureCtx() {
+        if (!uiState.soundEnabled) return null;
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        } catch (_) {
+          return null;
+        }
+      },
+      tone(freq, dur, type = 'sine', gainVal = 0.08, delay = 0, endFreq = null) {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      },
+      noiseBurst(dur = 0.05, gainVal = 0.06, filterFreq = 1800, delay = 0) {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * dur));
+        const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = filterFreq;
+        const gain = ctx.createGain();
+        const now = ctx.currentTime + delay;
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+      },
+      play(kind) {
+        if (!uiState.soundEnabled) return;
+        switch (kind) {
+          case 'click':
+            this.tone(540, 0.045, 'triangle', 0.045, 0, 420);
+            break;
+          case 'card':
+            this.noiseBurst(0.065, 0.095, 2200, 0);
+            this.tone(240, 0.05, 'triangle', 0.04, 0, 150);
+            break;
+          case 'deal':
+            for (let i = 0; i < 6; i++) {
+              this.noiseBurst(0.045, 0.055, 1950 + i * 150, i * 0.09);
+            }
+            break;
+          case 'shuffle':
+            for (let i = 0; i < 8; i++) {
+              this.noiseBurst(0.032, 0.07, 1300 + (i % 3) * 320, i * 0.048);
+            }
+            break;
+          case 'bid':
+            this.tone(440, 0.09, 'triangle', 0.07, 0);
+            this.tone(587.3, 0.13, 'triangle', 0.075, 0.065);
+            break;
+          case 'pass':
+            this.tone(250, 0.09, 'sine', 0.06, 0, 195);
+            break;
+          case 'trump':
+            this.tone(523.25, 0.14, 'triangle', 0.09, 0);
+            this.tone(659.25, 0.14, 'triangle', 0.09, 0.08);
+            this.tone(783.99, 0.2, 'triangle', 0.1, 0.16);
+            this.tone(1046.5, 0.28, 'sine', 0.08, 0.24);
+            break;
+          case 'trickWin':
+            this.tone(392, 0.1, 'sine', 0.065, 0);
+            this.tone(523.25, 0.16, 'sine', 0.07, 0.08);
+            break;
+          case 'ask':
+            this.tone(493.88, 0.09, 'sine', 0.07, 0);
+            this.tone(659.25, 0.14, 'sine', 0.07, 0.08);
+            break;
+          case 'reaction':
+            this.tone(660, 0.07, 'sine', 0.06, 0, 920);
+            break;
+          case 'victory':
+            [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+              this.tone(f, 0.26, 'triangle', 0.09, idx * 0.1);
+            });
+            break;
+          case 'error':
+            this.tone(180, 0.14, 'sawtooth', 0.045, 0, 130);
+            break;
+        }
+      },
+    };
+
+    function toggleSound() {
+      uiState.soundEnabled = !uiState.soundEnabled;
+      try { localStorage.setItem('huutopussi_sound', uiState.soundEnabled ? '1' : '0'); } catch (_) {}
+      if (uiState.soundEnabled) SFX.play('click');
+      showToast(uiState.soundEnabled ? '🔊 Äänitehosteet päällä' : '🔇 Äänitehosteet mykistetty', 'info');
+      render();
+    }
+
+    function buildSoundSnapshot(roomData) {
+      const g = roomData?.game;
+      if (!g) return null;
+      return {
+        dealNumber: g.dealNumber,
+        phase: g.phase,
+        highestBid: g.bidding?.highestBid || 0,
+        passedCount: (g.bidding?.passed || []).filter(Boolean).length,
+        trickLen: (g.currentTrick || []).length,
+        completedTricks: (g.completedTricks || []).length,
+        trumpCount: (g.trumpHistory || []).length,
+        hasActiveAsk: Boolean(g.activeAsk),
+      };
+    }
+
+    function playTransitionSounds(prev, curr) {
+      if (!curr) return;
+      if (!prev || curr.dealNumber !== prev.dealNumber) {
+        return;
+      }
+      if (curr.phase === 'game_over' && prev.phase !== 'game_over') {
+        SFX.play('victory');
+        return;
+      }
+      if (curr.trumpCount > prev.trumpCount) {
+        SFX.play('trump');
+        return;
+      }
+      if (curr.completedTricks > prev.completedTricks) {
+        SFX.play('trickWin');
+        return;
+      }
+      if (curr.trickLen > prev.trickLen) {
+        SFX.play('card');
+        return;
+      }
+      if (curr.hasActiveAsk && !prev.hasActiveAsk) {
+        SFX.play('ask');
+        return;
+      }
+      if (curr.highestBid > prev.highestBid) {
+        SFX.play('bid');
+        return;
+      }
+      if (curr.passedCount > prev.passedCount) {
+        SFX.play('pass');
+        return;
+      }
+    }
+
+    function processIncomingReactions(roomData) {
+      const reactions = roomData?.reactions;
+      if (!reactions) return;
+      const now = Date.now();
+      for (let s = 0; s < 4; s++) {
+        const key = String(s);
+        const rx = reactions[key];
+        if (!rx || !rx.id) continue;
+        if (uiState.seenReactionIds[key] !== rx.id) {
+          uiState.seenReactionIds[key] = rx.id;
+          if (!rx.ts || Math.abs(now - rx.ts) < 10000) {
+            const expiresAt = performance.now() + 2850;
+            uiState.activeReactions[key] = { id: rx.id, emoji: rx.emoji, expiresAt };
+            SFX.play('reaction');
+            const rxId = rx.id;
+            setTimeout(() => {
+              if (uiState.activeReactions[key]?.id === rxId) {
+                delete uiState.activeReactions[key];
+                render();
+              }
+            }, 2900);
+          }
+        }
+      }
+    }
+
+    function processIncomingSpeechBubbles(roomData) {
+      const g = roomData?.game;
+      if (!g) {
+        uiState.activeSpeechBubbles = {};
+        return;
+      }
+      const events = g.speechEvents || g.bidding?.lastBidEvents;
+      if (!events) return;
+      const now = Date.now();
+      for (let s = 0; s < 4; s++) {
+        const key = String(s);
+        const ev = events[key];
+        if (!ev || !ev.id) continue;
+        if (uiState.seenSpeechIds[key] !== ev.id) {
+          uiState.seenSpeechIds[key] = ev.id;
+          if (!ev.ts || Math.abs(now - ev.ts) < 10000) {
+            const durationMs = ev.durationMs || 2600;
+            const expiresAt = performance.now() + durationMs;
+            uiState.activeSpeechBubbles[key] = {
+              id: ev.id,
+              label: ev.label,
+              kind: ev.kind || 'bid',
+              durationMs,
+              expiresAt,
+            };
+            const speechId = ev.id;
+            setTimeout(() => {
+              if (uiState.activeSpeechBubbles[key]?.id === speechId) {
+                delete uiState.activeSpeechBubbles[key];
+                render();
+              }
+            }, durationMs + 80);
+          }
+        }
+      }
+    }
+
+    function processIncomingTrumpAnnouncement(roomData) {
+      const g = roomData?.game;
+      if (!g) {
+        uiState.trumpAnnouncement = null;
+        uiState.seenTrumpDealKey = null;
+        uiState.seenTrumpCount = 0;
+        return;
+      }
+      const dealKey = (roomData.roomCode || '') + '_' + g.dealNumber;
+      const count = (g.trumpHistory || []).length;
+      if (uiState.seenTrumpDealKey !== dealKey) {
+        uiState.seenTrumpDealKey = dealKey;
+        uiState.seenTrumpCount = count;
+        return;
+      }
+      if (count > uiState.seenTrumpCount) {
+        uiState.seenTrumpCount = count;
+        const latest = g.trumpHistory[count - 1];
+        if (latest) {
+          const annId = 'tr_' + dealKey + '_' + count;
+          uiState.trumpAnnouncement = {
+            id: annId,
+            suit: latest.suit,
+            team: latest.team,
+            seat: latest.seat,
+            playerName: getSeatName(roomData, latest.seat),
+            points: latest.points,
+            type: latest.type,
+            expiresAt: performance.now() + 3650,
+          };
+          setTimeout(() => {
+            if (uiState.trumpAnnouncement?.id === annId) {
+              uiState.trumpAnnouncement = null;
+              render();
+            }
+          }, 3700);
+        }
+      }
+    }
+
+    function processTrickAndStackAnimations(roomData) {
+      const g = roomData?.game;
+      if (!g) {
+        uiState.seenTrickCardKeys = [];
+        uiState.newlyPlayedTrickKey = null;
+        uiState.prevWonCounts = [0, 0, 0, 0];
+        uiState.newestWonSeat = null;
+        return;
+      }
+
+      const currentKeys = (g.currentTrick || []).map(p => `${p.seat}_${p.card}`);
+      if (currentKeys.length === 0) {
+        uiState.seenTrickCardKeys = [];
+        uiState.newlyPlayedTrickKey = null;
+      } else if (currentKeys.length > uiState.seenTrickCardKeys.length) {
+        const addedKey = currentKeys[currentKeys.length - 1];
+        uiState.seenTrickCardKeys = currentKeys;
+        uiState.newlyPlayedTrickKey = addedKey;
+        setTimeout(() => {
+          if (uiState.newlyPlayedTrickKey === addedKey) {
+            uiState.newlyPlayedTrickKey = null;
+          }
+        }, 450);
+      } else {
+        uiState.seenTrickCardKeys = currentKeys;
+      }
+
+      const nextWon = [0, 0, 0, 0];
+      for (const tr of (g.completedTricks || [])) {
+        if (tr.winner >= 0 && tr.winner < 4) nextWon[tr.winner] += 1;
+      }
+      let gainedSeat = null;
+      for (let s = 0; s < 4; s++) {
+        if (nextWon[s] > uiState.prevWonCounts[s]) {
+          gainedSeat = s;
+        }
+      }
+      uiState.prevWonCounts = nextWon;
+      if (gainedSeat !== null) {
+        uiState.newestWonSeat = gainedSeat;
+        const targetSeat = gainedSeat;
+        setTimeout(() => {
+          if (uiState.newestWonSeat === targetSeat) {
+            uiState.newestWonSeat = null;
+          }
+        }, 450);
+      }
+    }
+
+    function processDealAnimation(roomData) {
+      const g = roomData?.game;
+      if (!g) return;
+      const dealKey = (roomData.roomCode || '') + '_' + g.dealNumber;
+      if (uiState.animatedDealKey === dealKey) return;
+      uiState.animatedDealKey = dealKey;
+
+      const isFreshDeal = (g.completedTricks || []).length === 0 &&
+        (g.currentTrick || []).length === 0 &&
+        (g.bidding?.highestBid || 0) === 0 &&
+        g.phase !== 'deal_end' &&
+        g.phase !== 'game_over';
+
+      if (isFreshDeal) {
+        clearTimeout(uiState.dealAnimTimer);
+        uiState.dealAnimActive = true;
+        uiState.dealAnimUntil = performance.now() + 2050;
+        SFX.play('shuffle');
+        setTimeout(() => {
+          if (uiState.dealAnimActive) SFX.play('deal');
+        }, 720);
+        uiState.dealAnimTimer = setTimeout(() => {
+          uiState.dealAnimActive = false;
+          render();
+        }, 2050);
+      }
+    }
+
+    function setSeatSpeech(game, seat, label, kind = 'bid', durationMs = 2600) {
+      if (!game.speechEvents) {
+        game.speechEvents = { '0': null, '1': null, '2': null, '3': null };
+      }
+      game.speechEvents[String(seat)] = {
+        id: 'sp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        label,
+        kind,
+        durationMs,
+        ts: Date.now(),
+      };
+    }
+
+    // =========================================================================
+    // 4. HUUTOPUSSI CORE RULES ENGINE
+    // =========================================================================
+
+    function getTeam(seat) {
+      return seat % 2; // 0 = Pari A (Etelä/Pohjoinen), 1 = Pari B (Länsi/Itä)
+    }
+
+    function getPartner(seat) {
+      return (seat + 2) % 4;
+    }
+
+    function getTeamShort(team) {
+      return team === 0 ? 'Pari A' : 'Pari B';
+    }
+
+    function getSeatName(data, seat) {
+      return data?.seats?.[seat]?.name || SEAT_LABELS[seat] || `Paikka ${seat + 1}`;
+    }
+
+    function parseCard(cardId) {
+      return {
+        suit: cardId.slice(0, 1),
+        rank: cardId.slice(1),
+      };
+    }
+
+    function sortHand(cards) {
+      const suitOrder = { S: 0, H: 1, C: 2, D: 3 };
+      return [...cards].sort((a, b) => {
+        const pa = parseCard(a);
+        const pb = parseCard(b);
+        if (suitOrder[pa.suit] !== suitOrder[pb.suit]) {
+          return suitOrder[pa.suit] - suitOrder[pb.suit];
+        }
+        return RANK_STRENGTH[pb.rank] - RANK_STRENGTH[pa.rank];
+      });
+    }
+
+    function createShuffledDeck() {
+      const deck = [];
+      for (const s of SUITS) {
+        for (const r of RANKS) {
+          deck.push(s + r);
+        }
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function dealHands(dealer) {
+      const deck = createShuffledDeck();
+      const hands = { '0': [], '1': [], '2': [], '3': [] };
+      // Dealer deals starting from seat after dealer; last card goes to dealer
+      let seat = (dealer + 1) % 4;
+      for (const card of deck) {
+        hands[String(seat)].push(card);
+        seat = (seat + 1) % 4;
+      }
+      for (let s = 0; s < 4; s++) {
+        hands[String(s)] = sortHand(hands[String(s)]);
+      }
+      return hands;
+    }
+
+    function computeIntactPairsForHand(hand) {
+      const pairs = [];
+      for (const s of SUITS) {
+        if (hand.includes(s + 'K') && hand.includes(s + 'Q')) {
+          pairs.push(s);
+        }
+      }
+      return pairs;
+    }
+
+    function initAllIntactPairs(hands) {
+      return {
+        '0': computeIntactPairsForHand(hands['0'] || []),
+        '1': computeIntactPairsForHand(hands['1'] || []),
+        '2': computeIntactPairsForHand(hands['2'] || []),
+        '3': computeIntactPairsForHand(hands['3'] || []),
+      };
+    }
+
+    function addLog(game, msg) {
+      if (!game.log) game.log = [];
+      game.log.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), msg });
+      if (game.log.length > 60) {
+        game.log = game.log.slice(-60);
+      }
+    }
+
+    function roundToNearestFive(n) {
+      return Math.round(n / 5) * 5;
+    }
+
+    function createNewDealState(seats, prevGame = null) {
+      const dealNumber = prevGame ? prevGame.dealNumber + 1 : 1;
+      const dealer = prevGame ? (prevGame.dealer + 1) % 4 : Math.floor(Math.random() * 4);
+      const scores = prevGame ? [...prevGame.scores] : [0, 0];
+      const history = prevGame ? deepClone(prevGame.history || []) : [];
+
+      const hands = dealHands(dealer);
+      const bannedTeams = [scores[0] <= -500, scores[1] <= -500];
+      const noBidDeal = bannedTeams[0] && bannedTeams[1];
+
+      const startSeat = (dealer + 1) % 4;
+      const game = {
+        dealNumber,
+        dealer,
+        scores,
+        history,
+        hands,
+        bannedTeams,
+        noBidDeal,
+
+        phase: noBidDeal ? 'playing' : 'bidding',
+        turn: startSeat,
+        trickLeader: startSeat,
+
+        bidding: {
+          turn: startSeat,
+          highestBid: 0,
+          highestBidder: null,
+          passed: [false, false, false, false],
+          lastBids: { '0': null, '1': null, '2': null, '3': null },
+          lastBidEvents: { '0': null, '1': null, '2': null, '3': null },
+          firstForcedSeat: null,
+        },
+        speechEvents: { '0': null, '1': null, '2': null, '3': null },
+
+        bidderSeat: null,
+        originalBid: 0,
+        targetBid: 0,
+        receivedCards: [],
+
+        // Trump state
+        currentTrump: null,
+        usedTrumps: [],
+        trumpHistory: [],
+        intactPairsBySeat: initAllIntactPairs(hands),
+        askedThisTurn: false,
+        trumpMadeThisTurn: false,
+        activeAsk: null,
+        pendingTrumps: [],
+
+        // Trick state
+        currentTrick: [],
+        completedTricks: [],
+        tricksWon: [0, 0],
+        teamWonOwnLead: [false, false],
+        trickViewRequest: null,
+
+        dealSummary: null,
+        winnerTeam: null,
+        log: [],
+      };
+
+      addLog(game, `--- Jako #${dealNumber} (Jakaja: ${seats[dealer]?.name || SEAT_LABELS[dealer]}) ---`);
+
+      if (noBidDeal) {
+        addLog(game, 'Molemmat parit ovat huutokiellossa (≤ -500). Ei huutoa eikä vaihtoa – jakajasta seuraava aloittaa!');
+      } else {
+        for (let s = 0; s < 4; s++) {
+          if (bannedTeams[getTeam(s)]) {
+            game.bidding.passed[s] = true;
+            game.bidding.lastBids[String(s)] = 'Kielto';
+            setSeatSpeech(game, s, '🚫 Kielto', 'ban', 2600);
+          }
+        }
+        let firstEligible = startSeat;
+        for (let i = 0; i < 4; i++) {
+          const cand = (startSeat + i) % 4;
+          if (!game.bidding.passed[cand]) {
+            firstEligible = cand;
+            break;
+          }
+        }
+        game.bidding.turn = firstEligible;
+        game.bidding.firstForcedSeat = firstEligible;
+        game.turn = firstEligible;
+        if (bannedTeams[0] || bannedTeams[1]) {
+          const bannedName = bannedTeams[0] ? 'Pari A' : 'Pari B';
+          addLog(game, `${bannedName} on huutokiellossa (≤ -500). Toinen pari huutaa keskenään.`);
+        }
+      }
+
+      return game;
+    }
+
+    function advanceBiddingAfterAction(game, seats) {
+      const b = game.bidding;
+      const activeSeats = [0, 1, 2, 3].filter(s => !b.passed[s]);
+
+      if ((b.highestBid >= 420 && b.highestBidder !== null) || (activeSeats.length <= 1 && b.highestBidder !== null)) {
+        const winner = b.highestBidder;
+        game.bidderSeat = winner;
+        game.originalBid = b.highestBid;
+        game.targetBid = b.highestBid;
+        game.phase = 'exchange_give';
+        const partner = getPartner(winner);
+        game.turn = partner;
+        addLog(game, `${seats[winner]?.name || SEAT_LABELS[winner]} voitti huudon (${b.highestBid}). ${seats[partner]?.name || SEAT_LABELS[partner]} antaa 4 korttia.`);
+        return;
+      }
+
+      let next = (b.turn + 1) % 4;
+      for (let i = 0; i < 4; i++) {
+        if (!b.passed[next]) break;
+        next = (next + 1) % 4;
+      }
+      b.turn = next;
+      game.turn = next;
+    }
+
+    function getIntactPairs(game, seat) {
+      const hand = game.hands[String(seat)] || [];
+      const stored = game.intactPairsBySeat?.[String(seat)] || [];
+      return stored.filter(s =>
+        !game.usedTrumps.includes(s) &&
+        hand.includes(s + 'K') &&
+        hand.includes(s + 'Q')
+      );
+    }
+
+    function getHalfAskOptions(game, seat) {
+      const hand = game.hands[String(seat)] || [];
+      const opts = [];
+      for (const s of SUITS) {
+        if (game.usedTrumps.includes(s)) continue;
+        const hasK = hand.includes(s + 'K');
+        const hasQ = hand.includes(s + 'Q');
+        if (hasK !== hasQ) {
+          opts.push({
+            suit: s,
+            myCard: hasK ? s + 'K' : s + 'Q',
+            neededCard: hasK ? s + 'Q' : s + 'K',
+          });
+        }
+      }
+      return opts;
+    }
+
+    function breakIntactPairsForSeat(game, seat) {
+      if (!game.intactPairsBySeat) return;
+      game.intactPairsBySeat[String(seat)] = [];
+    }
+
+    function canMakeTrumpImmediately(game, seat) {
+      if (game.phase !== 'playing' || game.currentTrick.length !== 0 || game.turn !== seat) {
+        return false;
+      }
+      if (game.trumpMadeThisTurn) {
+        return false;
+      }
+      // Kun vähintään yksi valtti on jo tehty jaossa, uuden saa tehdä heti voitettuaan tikin
+      if (game.usedTrumps.length > 0) {
+        return true;
+      }
+      // Ensimmäinen valtti vaatii, että juuri edellinen tikki oli oman parin aloittama ja voittama
+      const lastTrick = game.completedTricks && game.completedTricks.length > 0
+        ? game.completedTricks[game.completedTricks.length - 1]
+        : null;
+      if (!lastTrick) {
+        return false;
+      }
+      const myTeam = getTeam(seat);
+      return getTeam(lastTrick.leader) === myTeam && getTeam(lastTrick.winner) === myTeam;
+    }
+
+    function activateTrump(game, seats, suit, seat, type, markTurnUsed = true) {
+      if (game.usedTrumps.includes(suit)) return false;
+      const team = getTeam(seat);
+      const pts = SUIT_META[suit].points;
+
+      game.currentTrump = suit;
+      game.usedTrumps.push(suit);
+      game.trumpHistory.push({
+        suit,
+        team,
+        seat,
+        points: pts,
+        type,
+      });
+
+      if (markTurnUsed) {
+        game.trumpMadeThisTurn = true;
+      }
+
+      // Remove suit from any pending trumps or intact pair lists
+      game.pendingTrumps = (game.pendingTrumps || []).filter(p => p.suit !== suit);
+      for (let s = 0; s < 4; s++) {
+        if (game.intactPairsBySeat?.[String(s)]) {
+          game.intactPairsBySeat[String(s)] = game.intactPairsBySeat[String(s)].filter(x => x !== suit);
+        }
+      }
+
+      const name = seats[seat]?.name || SEAT_LABELS[seat];
+      addLog(game, `👑 ${name} (${getTeamShort(team)}) teki valtin: ${SUIT_META[suit].emoji} ${SUIT_META[suit].name} (+${pts} p)!`);
+      return true;
+    }
+
+    function isPendingTrumpStillIntact(game, p) {
+      if (game.usedTrumps.includes(p.suit)) return false;
+      if (p.kind === 'full') {
+        const holderHand = game.hands[String(p.holderSeat)] || [];
+        return holderHand.includes(p.suit + 'K') && holderHand.includes(p.suit + 'Q');
+      }
+      if (p.kind === 'half') {
+        const h1 = game.hands[String(p.askerSeat)] || [];
+        const h2 = game.hands[String(p.partnerSeat)] || [];
+        return h1.includes(p.askerCard) && h2.includes(p.partnerCard);
+      }
+      return false;
+    }
+
+    function pruneInvalidPendingTrumps(game, seats) {
+      if (!game.pendingTrumps || game.pendingTrumps.length === 0) return;
+      const remaining = [];
+      for (const p of game.pendingTrumps) {
+        if (isPendingTrumpStillIntact(game, p)) {
+          remaining.push(p);
+        } else {
+          if (!game.usedTrumps.includes(p.suit)) {
+            addLog(game, `Odottava ${SUIT_META[p.suit].emoji}-valtti (${getTeamShort(p.team)}) raukesi parin/puolikkaan hajottua.`);
+          }
+        }
+      }
+      game.pendingTrumps = remaining;
+    }
+
+    function checkAndTriggerPendingTrumps(game, seats, leadSeat) {
+      pruneInvalidPendingTrumps(game, seats);
+      if (!game.pendingTrumps || game.pendingTrumps.length === 0) return;
+      if (!canMakeTrumpImmediately(game, leadSeat)) return;
+
+      const leadTeam = getTeam(leadSeat);
+      // Only activate at most ONE pending trump on this turn (rule: max 1 trump per turn)
+      const idx = game.pendingTrumps.findIndex(p => p.team === leadTeam && isPendingTrumpStillIntact(game, p));
+      if (idx >= 0) {
+        const p = game.pendingTrumps.splice(idx, 1)[0];
+        const activated = activateTrump(game, seats, p.suit, p.askerSeat, 'pending', true);
+        if (activated) {
+          setSeatSpeech(game, p.askerSeat, `Odottava ${SUIT_META[p.suit].emoji}-valtti!`, 'trump', 3000);
+        }
+      }
+    }
+
+    function cardBeats(candidateCard, currentWinCard, ledSuit, trumpSuit) {
+      const ca = parseCard(candidateCard);
+      const cw = parseCard(currentWinCard);
+      if (ca.suit === cw.suit) {
+        return RANK_STRENGTH[ca.rank] > RANK_STRENGTH[cw.rank];
+      }
+      if (trumpSuit && ca.suit === trumpSuit && cw.suit !== trumpSuit) {
+        return true;
+      }
+      return false;
+    }
+
+    function getTrickWinningPlay(trick, trumpSuit) {
+      if (!trick || trick.length === 0) return null;
+      const ledSuit = parseCard(trick[0].card).suit;
+      let winner = trick[0];
+      for (let i = 1; i < trick.length; i++) {
+        if (cardBeats(trick[i].card, winner.card, ledSuit, trumpSuit)) {
+          winner = trick[i];
+        }
+      }
+      return winner;
+    }
+
+    // Exact 5-tier trick obligation rules ("Pakot tikissä"):
+    // 1. Samaa maata ja korkeampi kuin pöydän korkein, jos voit.
+    // 2. Muuten samaa maata.
+    // 3. Muuten valtti, korkeampi kuin pöydän korkein valtti, jos voit.
+    // 4. Muuten mikä tahansa valtti.
+    // 5. Muuten mikä tahansa kortti.
+    function getLegalCards(hand, currentTrick, trumpSuit) {
+      if (!hand || hand.length === 0) return [];
+      if (!currentTrick || currentTrick.length === 0) return [...hand];
+
+      const ledSuit = parseCard(currentTrick[0].card).suit;
+      const currentWin = getTrickWinningPlay(currentTrick, trumpSuit);
+      const sameSuit = hand.filter(c => parseCard(c).suit === ledSuit);
+
+      if (sameSuit.length > 0) {
+        const higherSame = sameSuit.filter(c => cardBeats(c, currentWin.card, ledSuit, trumpSuit));
+        return higherSame.length > 0 ? higherSame : sameSuit;
+      }
+
+      if (trumpSuit) {
+        const trumpsInHand = hand.filter(c => parseCard(c).suit === trumpSuit);
+        if (trumpsInHand.length > 0) {
+          const higherTrumps = trumpsInHand.filter(c => cardBeats(c, currentWin.card, ledSuit, trumpSuit));
+          return higherTrumps.length > 0 ? higherTrumps : trumpsInHand;
+        }
+      }
+
+      return [...hand];
+    }
+
+    function resolveCompletedTrick(game, seats) {
+      const winnerPlay = getTrickWinningPlay(game.currentTrick, game.currentTrump);
+      const winnerSeat = winnerPlay.seat;
+      const winnerTeam = getTeam(winnerSeat);
+      const leaderTeam = getTeam(game.trickLeader);
+
+      let trickCardPoints = 0;
+      for (const p of game.currentTrick) {
+        trickCardPoints += RANK_POINTS[parseCard(p.card).rank] || 0;
+      }
+
+      const trickIndex = game.completedTricks.length + 1;
+      game.completedTricks.push({
+        trickNumber: trickIndex,
+        leader: game.trickLeader,
+        winner: winnerSeat,
+        trumpAtTime: game.currentTrump,
+        cards: deepClone(game.currentTrick),
+        points: trickCardPoints,
+      });
+
+      game.tricksWon[winnerTeam] += 1;
+      if (winnerTeam === leaderTeam) {
+        game.teamWonOwnLead[winnerTeam] = true;
+      }
+
+      addLog(game, `Tikki #${trickIndex}: ${seats[winnerSeat]?.name || SEAT_LABELS[winnerSeat]} (${getTeamShort(winnerTeam)}) voitti.`);
+
+      game.currentTrick = [];
+      game.askedThisTurn = false;
+      game.trumpMadeThisTurn = false;
+      game.activeAsk = null;
+      game.trickViewRequest = null;
+
+      if (game.completedTricks.length >= 9) {
+        finalizeDealScoring(game, seats);
+      } else {
+        game.phase = 'playing';
+        game.trickLeader = winnerSeat;
+        game.turn = winnerSeat;
+        // Check if any pending trump activates automatically now that the new trick leader won the previous trick
+        checkAndTriggerPendingTrumps(game, seats, winnerSeat);
+      }
+    }
+
+    function finalizeDealScoring(game, seats) {
+      const cardPoints = [0, 0];
+      for (const t of game.completedTricks) {
+        cardPoints[getTeam(t.winner)] += t.points;
+      }
+      const lastTrickWinnerTeam = getTeam(game.completedTricks[game.completedTricks.length - 1].winner);
+      const lastTrickBonus = [lastTrickWinnerTeam === 0 ? 20 : 0, lastTrickWinnerTeam === 1 ? 20 : 0];
+
+      const trumpPoints = [0, 0];
+      const teamTrumps = { '0': [], '1': [] };
+      for (const tr of game.trumpHistory) {
+        trumpPoints[tr.team] += tr.points;
+        teamTrumps[String(tr.team)].push(tr.suit);
+      }
+
+      const rawTotal = [
+        cardPoints[0] + lastTrickBonus[0] + trumpPoints[0],
+        cardPoints[1] + lastTrickBonus[1] + trumpPoints[1],
+      ];
+      const roundedTotal = [
+        roundToNearestFive(rawTotal[0]),
+        roundToNearestFive(rawTotal[1]),
+      ];
+
+      let delta = [0, 0];
+      let outcomeNote = '';
+
+      if (game.noBidDeal) {
+        delta = [roundedTotal[0], roundedTotal[1]];
+        outcomeNote = 'Huutokielto molemmilla pareilla – kumpikin sai keräämänsä pisteet.';
+      } else {
+        const bidTeam = getTeam(game.bidderSeat);
+        const oppTeam = 1 - bidTeam;
+        const bidTricks = game.tricksWon[bidTeam];
+        const target = game.targetBid;
+        const orig = game.originalBid;
+
+        if (bidTricks === 0) {
+          delta[bidTeam] = -2 * target;
+          delta[oppTeam] = roundedTotal[oppTeam];
+          outcomeNote = `${getTeamShort(bidTeam)} ei saanut yhtään tikkiä – tuplarangaistus (${delta[bidTeam]} p)!`;
+        } else if (bidTricks === 9) {
+          if (rawTotal[bidTeam] >= target) {
+            delta[bidTeam] = target;
+            outcomeNote = `${getTeamShort(bidTeam)} vei kaikki 9 tikkiä ja tavoite täyttyi (+${target} p). Vastustaja menetti alkuperäisen huudon (-${orig} p)!`;
+          } else {
+            delta[bidTeam] = -target;
+            outcomeNote = `${getTeamShort(bidTeam)} vei kaikki 9 tikkiä, mutta pisteet (${rawTotal[bidTeam]}) jäivät alle tavoitteen (${target}). Vastustaja menetti alkuperäisen huudon (-${orig} p).`;
+          }
+          delta[oppTeam] = -orig;
+        } else {
+          if (rawTotal[bidTeam] >= target) {
+            delta[bidTeam] = target;
+            outcomeNote = `${getTeamShort(bidTeam)} täytti tavoitteensa (${rawTotal[bidTeam]} / ${target}) ja sai +${target} p.`;
+          } else {
+            delta[bidTeam] = -target;
+            outcomeNote = `${getTeamShort(bidTeam)} jäi alle tavoitteensa (${rawTotal[bidTeam]} / ${target}) ja menetti -${target} p.`;
+          }
+          delta[oppTeam] = roundedTotal[oppTeam];
+        }
+      }
+
+      game.scores = [game.scores[0] + delta[0], game.scores[1] + delta[1]];
+
+      const summary = {
+        dealNumber: game.dealNumber,
+        noBidDeal: game.noBidDeal,
+        bidderSeat: game.bidderSeat,
+        bidTeam: game.noBidDeal ? null : getTeam(game.bidderSeat),
+        originalBid: game.originalBid,
+        targetBid: game.targetBid,
+        tricksWon: [...game.tricksWon],
+        cardPoints,
+        lastTrickBonus,
+        trumpPoints,
+        teamTrumps,
+        rawTotal,
+        roundedTotal,
+        delta,
+        scoresAfter: [...game.scores],
+        outcomeNote,
+      };
+
+      game.dealSummary = summary;
+      game.history.push(summary);
+
+      // Check 500-point win condition
+      const s0 = game.scores[0];
+      const s1 = game.scores[1];
+      if (s0 >= 500 || s1 >= 500) {
+        if (s0 > s1) game.winnerTeam = 0;
+        else if (s1 > s0) game.winnerTeam = 1;
+        else game.winnerTeam = null; // exact tie >= 500: keep playing to break tie
+      }
+
+      game.phase = game.winnerTeam !== null ? 'game_over' : 'deal_end';
+      addLog(game, `Jako #${game.dealNumber} päättyi. ${outcomeNote} Tilanne: Pari A ${s0} – Pari B ${s1}.`);
+    }
+
+    // =========================================================================
+    // 5. ACTION HANDLER (AUTHORITATIVE STATE TRANSITIONS)
+    // =========================================================================
+
+    function applyRoomAction(data, action, payload, actorUid) {
+      const isHost = data.hostUid === actorUid;
+      const actorSeat = data.seats.findIndex(s => s && !s.isBot && s.uid === actorUid);
+
+      switch (action) {
+        case 'sit': {
+          if (data.game) throw new Error('Peli on jo käynnissä.');
+          const { seat, name } = payload;
+          if (seat < 0 || seat > 3) throw new Error('Virheellinen istumapaikka.');
+          if (data.seats[seat] && data.seats[seat].uid !== actorUid) {
+            throw new Error('Paikka on jo varattu.');
+          }
+          // Vacate any previous seat held by this player
+          for (let i = 0; i < 4; i++) {
+            if (data.seats[i] && !data.seats[i].isBot && data.seats[i].uid === actorUid) {
+              data.seats[i] = null;
+            }
+          }
+          data.seats[seat] = {
+            uid: actorUid,
+            name: (name || 'Pelaaja').trim().slice(0, 18) || 'Pelaaja',
+            isBot: false,
+          };
+          break;
+        }
+
+        case 'stand': {
+          if (data.game) throw new Error('Et voi nousta pöydästä kesken pelin.');
+          if (actorSeat >= 0) {
+            data.seats[actorSeat] = null;
+          }
+          break;
+        }
+
+        case 'add_bot': {
+          if (!isHost) throw new Error('Vain huoneen isäntä voi lisätä botteja.');
+          if (data.game) throw new Error('Peli on jo käynnissä.');
+          const { seat } = payload;
+          if (data.seats[seat]) throw new Error('Paikka on jo varattu.');
+          data.seats[seat] = {
+            uid: 'bot_' + seat,
+            name: BOT_NAMES[seat],
+            isBot: true,
+          };
+          break;
+        }
+
+        case 'remove_bot': {
+          if (!isHost) throw new Error('Vain huoneen isäntä voi poistaa botin.');
+          if (data.game) throw new Error('Peli on jo käynnissä.');
+          const { seat } = payload;
+          if (data.seats[seat]?.isBot) {
+            data.seats[seat] = null;
+          }
+          break;
+        }
+
+        case 'fill_bots': {
+          if (!isHost) throw new Error('Vain huoneen isäntä voi täyttää paikat.');
+          if (data.game) throw new Error('Peli on jo käynnissä.');
+          for (let s = 0; s < 4; s++) {
+            if (!data.seats[s]) {
+              data.seats[s] = { uid: 'bot_' + s, name: BOT_NAMES[s], isBot: true };
+            }
+          }
+          break;
+        }
+
+        case 'start_game': {
+          if (!isHost) throw new Error('Vain huoneen isäntä voi käynnistää pelin.');
+          if (data.seats.some(s => !s)) throw new Error('Kaikilla 4 paikalla täytyy olla pelaaja tai botti.');
+          data.game = createNewDealState(data.seats, null);
+          break;
+        }
+
+        case 'next_deal': {
+          if (!isHost) throw new Error('Vain isäntä voi aloittaa seuraavan jaon.');
+          if (!data.game || (data.game.phase !== 'deal_end' && data.game.phase !== 'game_over')) {
+            throw new Error('Jako ei ole vielä päättynyt.');
+          }
+          const prev = data.game.phase === 'game_over' ? null : data.game;
+          data.game = createNewDealState(data.seats, prev);
+          break;
+        }
+
+        case 'send_reaction': {
+          const { emoji } = payload;
+          if (!REACTION_EMOJIS.includes(emoji)) throw new Error('Tuntematon reaktio.');
+          const seat = actorSeat;
+          if (seat < 0) throw new Error('Istu pöytään lähettääksesi reaktion.');
+          if (!data.reactions) data.reactions = { '0': null, '1': null, '2': null, '3': null };
+          data.reactions[String(seat)] = {
+            id: 'rx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            emoji,
+            ts: Date.now(),
+          };
+          break;
+        }
+
+        case 'bid': {
+          const g = data.game;
+          if (!g || g.phase !== 'bidding') throw new Error('Huuto ei ole käynnissä.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.bidding.turn) throw new Error('Ei ole sinun huutovuorosi.');
+          if (g.bidding.passed[seat]) throw new Error('Olet jo passannut.');
+
+          const amt = Number(payload.amount);
+          const minBid = g.bidding.highestBid === 0 ? 60 : g.bidding.highestBid + 5;
+          if (!Number.isInteger(amt) || amt < minBid || amt > 420 || amt % 5 !== 0) {
+            throw new Error(`Huudon tulee olla ${minBid}–420 viiden välein.`);
+          }
+
+          g.bidding.highestBid = amt;
+          g.bidding.highestBidder = seat;
+          g.bidding.lastBids[String(seat)] = String(amt);
+          setSeatSpeech(g, seat, `Huudan ${amt}!`, 'bid', 2500);
+          addLog(g, `${getSeatName(data, seat)} huusi ${amt}.`);
+          advanceBiddingAfterAction(g, data.seats);
+          break;
+        }
+
+        case 'pass_bid': {
+          const g = data.game;
+          if (!g || g.phase !== 'bidding') throw new Error('Huuto ei ole käynnissä.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.bidding.turn) throw new Error('Ei ole sinun huutovuorosi.');
+          if (g.bidding.highestBid === 0 && seat === g.bidding.firstForcedSeat) {
+            throw new Error('Ensimmäisen huutajan on pakko huutaa vähintään 60.');
+          }
+          g.bidding.passed[seat] = true;
+          g.bidding.lastBids[String(seat)] = 'Pass';
+          setSeatSpeech(g, seat, 'Pass', 'pass', 2200);
+          addLog(g, `${getSeatName(data, seat)} passasi.`);
+          advanceBiddingAfterAction(g, data.seats);
+          break;
+        }
+
+        case 'exchange_give': {
+          const g = data.game;
+          if (!g || g.phase !== 'exchange_give') throw new Error('Korttien anto ei ole käynnissä.');
+          const partner = getPartner(g.bidderSeat);
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== partner) throw new Error('Vain huutajan pari antaa 4 korttia.');
+
+          const cards = payload.cards || [];
+          const partnerHand = g.hands[String(partner)] || [];
+          if (cards.length !== 4 || new Set(cards).size !== 4 || !cards.every(c => partnerHand.includes(c))) {
+            throw new Error('Valitse täsmälleen 4 omaa korttia.');
+          }
+
+          g.hands[String(partner)] = sortHand(partnerHand.filter(c => !cards.includes(c)));
+          g.hands[String(g.bidderSeat)] = sortHand([...(g.hands[String(g.bidderSeat)] || []), ...cards]);
+          g.receivedCards = [...cards];
+          g.phase = 'exchange_return';
+          g.turn = g.bidderSeat;
+          addLog(g, `${getSeatName(data, partner)} antoi 4 korttia huutajalle.`);
+          break;
+        }
+
+        case 'exchange_return': {
+          const g = data.game;
+          if (!g || g.phase !== 'exchange_return') throw new Error('Korttien palautus ei ole käynnissä.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.bidderSeat) throw new Error('Vain huutaja palauttaa 4 korttia.');
+
+          const cards = payload.cards || [];
+          const bidderHand = g.hands[String(g.bidderSeat)] || [];
+          if (cards.length !== 4 || new Set(cards).size !== 4 || !cards.every(c => bidderHand.includes(c))) {
+            throw new Error('Valitse täsmälleen 4 palautettavaa korttia.');
+          }
+
+          const newTarget = Number(payload.targetBid ?? g.originalBid);
+          if (!Number.isInteger(newTarget) || newTarget < g.originalBid || newTarget > 420 || newTarget % 5 !== 0) {
+            throw new Error(`Tavoitteen tulee olla ${g.originalBid}–420 viiden välein.`);
+          }
+
+          const partner = getPartner(g.bidderSeat);
+          g.hands[String(g.bidderSeat)] = sortHand(bidderHand.filter(c => !cards.includes(c)));
+          g.hands[String(partner)] = sortHand([...(g.hands[String(partner)] || []), ...cards]);
+          g.receivedCards = [];
+          g.targetBid = newTarget;
+          // Recompute intact pairs after card exchange
+          g.intactPairsBySeat = initAllIntactPairs(g.hands);
+
+          g.phase = 'playing';
+          g.trickLeader = g.bidderSeat;
+          g.turn = g.bidderSeat;
+          g.askedThisTurn = false;
+          g.trumpMadeThisTurn = false;
+
+          if (newTarget > g.originalBid) {
+            setSeatSpeech(g, g.bidderSeat, `Korotan → ${newTarget}!`, 'bid', 2700);
+            addLog(g, `${getSeatName(data, g.bidderSeat)} korotti tavoitteen lukuun ${newTarget} ja palautti 4 korttia. Huutaja aloittaa 1. tikin!`);
+          } else {
+            addLog(g, `${getSeatName(data, g.bidderSeat)} palautti 4 korttia (tavoite ${newTarget}). Huutaja aloittaa 1. tikin!`);
+          }
+          break;
+        }
+
+        case 'declare_own_trump': {
+          const g = data.game;
+          if (!g || g.phase !== 'playing') throw new Error('Peli ei ole tikkivaiheessa.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.turn || g.currentTrick.length !== 0) throw new Error('Oman valtin voi ilmoittaa vain omalla aloitusvuorolla.');
+          if (g.activeAsk) throw new Error('Viimeistele käynnissä oleva valttikysymys ensin.');
+          if (g.trumpMadeThisTurn) throw new Error('Yhdellä vuorolla voi tehdä vain yhden valtin.');
+          if (!canMakeTrumpImmediately(g, seat)) throw new Error('Ensimmäinen valtti vaatii juuri edellisen oman parin aloittaman tikin voiton.');
+
+          const { suit } = payload;
+          const ownPairs = getIntactPairs(g, seat);
+          if (!ownPairs.includes(suit)) throw new Error('Sinulla ei ole tämän maan ehjää valttiparia.');
+
+          activateTrump(g, data.seats, suit, seat, 'own', true);
+          setSeatSpeech(g, seat, `Oma ${SUIT_META[suit].emoji}-valtti!`, 'trump', 2800);
+          break;
+        }
+
+        case 'ask_full_trump': {
+          const g = data.game;
+          if (!g || g.phase !== 'playing') throw new Error('Peli ei ole tikkivaiheessa.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.turn || g.currentTrick.length !== 0) throw new Error('Valttia saa kysyä vain omalla tikin aloitusvuorolla.');
+          if (g.trumpMadeThisTurn) throw new Error('Et voi enää kysyä valttia, koska olet jo tehnyt valtin tällä vuorolla.');
+          if (g.askedThisTurn) throw new Error('Olet jo kysynyt valttia tällä vuorolla.');
+          if (g.activeAsk) throw new Error('Valttikysymys on jo kesken.');
+
+          // Asking breaks own intact pairs
+          breakIntactPairsForSeat(g, seat);
+          g.askedThisTurn = true;
+          const partner = getPartner(seat);
+          const partnerPairs = getIntactPairs(g, partner);
+
+          setSeatSpeech(g, seat, 'Onko valttia?', 'ask', 2700);
+          addLog(g, `${getSeatName(data, seat)} kysyi pariltaan (${getSeatName(data, partner)}): "Onko valttia?"`);
+
+          g.activeAsk = {
+            kind: 'full',
+            askerSeat: seat,
+            responderSeat: partner,
+            availablePairs: partnerPairs,
+            stage: 'await_partner',
+            foundSuit: null,
+          };
+          break;
+        }
+
+        case 'ask_half_trump': {
+          const g = data.game;
+          if (!g || g.phase !== 'playing') throw new Error('Peli ei ole tikkivaiheessa.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.turn || g.currentTrick.length !== 0) throw new Error('Puolikasta saa kysyä vain omalla tikin aloitusvuorolla.');
+          if (g.trumpMadeThisTurn) throw new Error('Et voi enää kysyä puolikasta, koska olet jo tehnyt valtin tällä vuorolla.');
+          if (g.askedThisTurn) throw new Error('Olet jo kysynyt tällä vuorolla.');
+          if (g.activeAsk) throw new Error('Valttikysymys on jo kesken.');
+
+          const { suit } = payload;
+          const halfOpts = getHalfAskOptions(g, seat);
+          const chosen = halfOpts.find(o => o.suit === suit);
+          if (!chosen) throw new Error('Et voi kysyä tämän maan puolikasta.');
+
+          const partner = getPartner(seat);
+          // Half-asking breaks BOTH asker's and partner's intact pairs
+          breakIntactPairsForSeat(g, seat);
+          breakIntactPairsForSeat(g, partner);
+          g.askedThisTurn = true;
+
+          const partnerHand = g.hands[String(partner)] || [];
+          const hasNeeded = partnerHand.includes(chosen.neededCard);
+
+          setSeatSpeech(g, seat, `Onko ${SUIT_META[suit].emoji}-puolikasta?`, 'ask', 2700);
+          addLog(g, `${getSeatName(data, seat)} kysyi ${SUIT_META[suit].emoji}-puolikasta pariltaan (${getSeatName(data, partner)}).`);
+
+          g.activeAsk = {
+            kind: 'half',
+            askerSeat: seat,
+            responderSeat: partner,
+            suit,
+            askerCard: chosen.myCard,
+            neededCard: chosen.neededCard,
+            partnerHasNeeded: hasNeeded,
+            stage: 'await_partner',
+            foundSuit: hasNeeded ? suit : null,
+          };
+          break;
+        }
+
+        case 'respond_ask': {
+          const g = data.game;
+          if (!g || !g.activeAsk || g.activeAsk.stage !== 'await_partner') {
+            throw new Error('Ei odottavaa valttikysymystä.');
+          }
+          const ask = g.activeAsk;
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== ask.responderSeat) throw new Error('Vain parisi voi vastata kysymykseen.');
+
+          let chosenSuit = null;
+          if (ask.kind === 'full') {
+            const avail = ask.availablePairs || [];
+            if (avail.length > 0) {
+              chosenSuit = payload.suit && avail.includes(payload.suit) ? payload.suit : avail[0];
+            }
+          } else {
+            chosenSuit = ask.partnerHasNeeded ? ask.suit : null;
+          }
+
+          if (!chosenSuit) {
+            setSeatSpeech(g, seat, ask.kind === 'full' ? 'Ei ole valttia' : `Ei ole ${SUIT_META[ask.suit].emoji}`, 'no', 2600);
+            addLog(g, `${getSeatName(data, seat)} vastasi: ei löydy.`);
+            g.activeAsk = null;
+            break;
+          }
+
+          setSeatSpeech(
+            g,
+            seat,
+            ask.kind === 'full'
+              ? `Löytyy ${SUIT_META[chosenSuit].emoji}-valtti!`
+              : `Löytyy ${SUIT_META[chosenSuit].emoji}-puolikas!`,
+            'yes',
+            2800
+          );
+          addLog(g, `${getSeatName(data, seat)} vastasi: löytyy ${SUIT_META[chosenSuit].emoji} ${SUIT_META[chosenSuit].name}!`);
+
+          if (canMakeTrumpImmediately(g, ask.askerSeat)) {
+            // Asker gets to choose whether to make it trump immediately
+            ask.foundSuit = chosenSuit;
+            ask.stage = 'asker_decide';
+          } else {
+            // Queue as pending trump (activates automatically once condition is met, unless broken)
+            const pendingObj = ask.kind === 'full'
+              ? {
+                  kind: 'full',
+                  suit: chosenSuit,
+                  team: getTeam(ask.askerSeat),
+                  askerSeat: ask.askerSeat,
+                  holderSeat: ask.responderSeat,
+                }
+              : {
+                  kind: 'half',
+                  suit: chosenSuit,
+                  team: getTeam(ask.askerSeat),
+                  askerSeat: ask.askerSeat,
+                  partnerSeat: ask.responderSeat,
+                  askerCard: ask.askerCard,
+                  partnerCard: ask.neededCard,
+                };
+            g.pendingTrumps = (g.pendingTrumps || []).filter(p => !(p.suit === chosenSuit && p.team === pendingObj.team));
+            g.pendingTrumps.push(pendingObj);
+            addLog(g, `${SUIT_META[chosenSuit].emoji}-valtti jäi odottamaan oman tikin voittoa.`);
+            g.activeAsk = null;
+          }
+          break;
+        }
+
+        case 'decide_immediate_trump': {
+          const g = data.game;
+          if (!g || !g.activeAsk || g.activeAsk.stage !== 'asker_decide') {
+            throw new Error('Ei odottavaa valttipäätöstä.');
+          }
+          const ask = g.activeAsk;
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== ask.askerSeat) throw new Error('Vain kysyjä päättää valtin tekemisestä.');
+
+          if (payload.accept) {
+            if (g.trumpMadeThisTurn) throw new Error('Tällä vuorolla on jo tehty valtti.');
+            activateTrump(g, data.seats, ask.foundSuit, ask.askerSeat, ask.kind, true);
+            setSeatSpeech(g, seat, `Teen ${SUIT_META[ask.foundSuit].emoji}-valtin!`, 'trump', 2800);
+          } else {
+            setSeatSpeech(g, seat, 'En tee vielä', 'no', 2200);
+            addLog(g, `${getSeatName(data, seat)} päätti olla tekemättä ${SUIT_META[ask.foundSuit].emoji}-valttia.`);
+          }
+          g.activeAsk = null;
+          break;
+        }
+
+        case 'play_card': {
+          const g = data.game;
+          if (!g || g.phase !== 'playing') throw new Error('Peli ei ole tikkivaiheessa.');
+          if (g.activeAsk) throw new Error('Odota valttikysymyksen valmistumista.');
+          const seat = payload.botSeat !== undefined && isHost ? payload.botSeat : actorSeat;
+          if (seat !== g.turn) throw new Error('Ei ole sinun vuorosi.');
+
+          const { card } = payload;
+          const hand = g.hands[String(seat)] || [];
+          const legal = getLegalCards(hand, g.currentTrick, g.currentTrump);
+          if (!legal.includes(card)) throw new Error('Kortti ei ole tikkipakkojen mukainen.');
+
+          g.hands[String(seat)] = hand.filter(c => c !== card);
+          g.currentTrick.push({ seat, card });
+
+          // If a king or queen was played, break that suit from intact pairs and prune pending trumps
+          const parsed = parseCard(card);
+          if (parsed.rank === 'K' || parsed.rank === 'Q') {
+            if (g.intactPairsBySeat?.[String(seat)]) {
+              g.intactPairsBySeat[String(seat)] = g.intactPairsBySeat[String(seat)].filter(s => s !== parsed.suit);
+            }
+            pruneInvalidPendingTrumps(g, data.seats);
+          }
+
+          if (g.currentTrick.length < 4) {
+            g.turn = (seat + 1) % 4;
+          } else {
+            g.phase = 'trick_pause';
+          }
+          break;
+        }
+
+        case 'resolve_trick': {
+          if (!isHost) throw new Error('Vain isäntä päättää tikin.');
+          const g = data.game;
+          if (!g || g.phase !== 'trick_pause' || g.currentTrick.length < 4) return;
+          resolveCompletedTrick(g, data.seats);
+          break;
+        }
+
+        case 'request_trick_view': {
+          const g = data.game;
+          if (!g || !g.completedTricks || g.completedTricks.length === 0) {
+            throw new Error('Ei vielä talteen käännettyjä tikkejä.');
+          }
+          if (actorSeat < 0) throw new Error('Vain pöydässä olevat pelaajat voivat pyytää tikkiä nähtäväksi.');
+          const { which } = payload; // 'first' | 'last'
+          const trickObj = which === 'first'
+            ? g.completedTricks[0]
+            : g.completedTricks[g.completedTricks.length - 1];
+          const holder = trickObj.winner;
+
+          // If requester IS the holder (or holder is a bot), show immediately
+          const autoApprove = holder === actorSeat || data.seats[holder]?.isBot;
+          g.trickViewRequest = {
+            which,
+            trickNumber: trickObj.trickNumber,
+            requesterSeat: actorSeat,
+            holderSeat: holder,
+            status: autoApprove ? 'showing' : 'pending',
+          };
+          addLog(g, `${getSeatName(data, actorSeat)} pyysi ${which === 'first' ? '1. tikin' : 'edellisen tikin'} (#${trickObj.trickNumber}) nähtäväksi (${getSeatName(data, holder)}).`);
+          break;
+        }
+
+        case 'approve_trick_view': {
+          const g = data.game;
+          if (!g || !g.trickViewRequest || g.trickViewRequest.status !== 'pending') return;
+          if (actorSeat !== g.trickViewRequest.holderSeat && !isHost) {
+            throw new Error('Vain tikin haltija voi näyttää tikin.');
+          }
+          g.trickViewRequest.status = 'showing';
+          break;
+        }
+
+        case 'close_trick_view': {
+          const g = data.game;
+          if (g) g.trickViewRequest = null;
+          break;
+        }
+
+        default:
+          throw new Error(`Tuntematon toiminto: ${action}`);
+      }
+    }
+
+    // =========================================================================
+    // 6. BOT AI ENGINE (RUNS ON HOST)
+    // =========================================================================
+
+    function evaluateBotBidStrength(hand) {
+      let score = 60;
+      const counts = { S: 0, C: 0, D: 0, H: 0 };
+      for (const c of hand) {
+        const p = parseCard(c);
+        counts[p.suit]++;
+        if (p.rank === 'A') score += 16;
+        else if (p.rank === '10') score += 10;
+        else if (p.rank === 'K') score += 5;
+        else if (p.rank === 'Q') score += 3;
+      }
+      for (const s of SUITS) {
+        if (hand.includes(s + 'K') && hand.includes(s + 'Q')) {
+          score += Math.round(SUIT_META[s].points * 0.65);
+        }
+        if (counts[s] >= 4) score += 12;
+      }
+      return Math.min(220, Math.floor(score / 5) * 5);
+    }
+
+    function pickBotExchangeCards(hand, count = 4) {
+      // Keep intact K+Q pairs, Aces, and strong cards; discard low non-pair cards
+      const intact = computeIntactPairsForHand(hand);
+      const scored = hand.map(c => {
+        const p = parseCard(c);
+        let keepVal = RANK_STRENGTH[p.rank] * 3 + (RANK_POINTS[p.rank] || 0);
+        if (intact.includes(p.suit) && (p.rank === 'K' || p.rank === 'Q')) {
+          keepVal += 60 + SUIT_META[p.suit].points * 0.5;
+        }
+        return { c, keepVal };
+      });
+      scored.sort((a, b) => a.keepVal - b.keepVal);
+      return scored.slice(0, count).map(x => x.c);
+    }
+
+    function pickBotCardToPlay(game, seat) {
+      const hand = game.hands[String(seat)] || [];
+      const legal = getLegalCards(hand, game.currentTrick, game.currentTrump);
+      if (legal.length === 1) return legal[0];
+
+      const intact = getIntactPairs(game, seat);
+      const isProtected = (c) => {
+        const p = parseCard(c);
+        return intact.includes(p.suit) && (p.rank === 'K' || p.rank === 'Q');
+      };
+
+      // Leading
+      if (game.currentTrick.length === 0) {
+        const sorted = [...legal].sort((a, b) => {
+          const pa = isProtected(a) ? 1 : 0;
+          const pb = isProtected(b) ? 1 : 0;
+          if (pa !== pb) return pa - pb;
+          return RANK_STRENGTH[parseCard(b).rank] - RANK_STRENGTH[parseCard(a).rank];
+        });
+        return sorted[0];
+      }
+
+      // Following
+      const ledSuit = parseCard(game.currentTrick[0].card).suit;
+      const winPlay = getTrickWinningPlay(game.currentTrick, game.currentTrump);
+      const partnerWinning = getTeam(winPlay.seat) === getTeam(seat);
+
+      const beating = legal.filter(c => cardBeats(c, winPlay.card, ledSuit, game.currentTrump));
+      if (!partnerWinning && beating.length > 0) {
+        // Win with lowest winning card (avoid breaking intact pair if possible)
+        beating.sort((a, b) => {
+          const pa = isProtected(a) ? 1 : 0;
+          const pb = isProtected(b) ? 1 : 0;
+          if (pa !== pb) return pa - pb;
+          return RANK_STRENGTH[parseCard(a).rank] - RANK_STRENGTH[parseCard(b).rank];
+        });
+        return beating[0];
+      }
+
+      if (partnerWinning) {
+        // Feed points (10/A) if safe, otherwise dump lowest
+        const pointFeed = legal.filter(c => !isProtected(c) && (parseCard(c).rank === '10' || parseCard(c).rank === 'A'));
+        if (pointFeed.length > 0 && game.currentTrick.length === 3) {
+          return pointFeed[0];
+        }
+      }
+
+      const dump = [...legal].sort((a, b) => {
+        const pa = isProtected(a) ? 1 : 0;
+        const pb = isProtected(b) ? 1 : 0;
+        if (pa !== pb) return pa - pb;
+        return (RANK_POINTS[parseCard(a).rank] + RANK_STRENGTH[parseCard(a).rank]) -
+               (RANK_POINTS[parseCard(b).rank] + RANK_STRENGTH[parseCard(b).rank]);
+      });
+      return dump[0];
+    }
+
+    function scheduleHostAutomation() {
+      clearTimeout(uiState.botTimer);
+      clearTimeout(uiState.trickClearTimer);
+
+      const data = uiState.roomData;
+      if (!data || data.hostUid !== uiState.user.uid || !data.game) return;
+      const g = data.game;
+
+      // Wait for deal animation to finish before bots act
+      const now = performance.now();
+      const dealDelay = uiState.dealAnimActive ? Math.max(250, uiState.dealAnimUntil - now + 150) : 0;
+
+      // Auto-resolve completed 4-card trick after brief visual pause
+      if (g.phase === 'trick_pause') {
+        uiState.trickClearTimer = setTimeout(() => {
+          dispatchRoomAction('resolve_trick', {});
+        }, 1250);
+        return;
+      }
+
+      if (g.phase === 'deal_end' || g.phase === 'game_over') return;
+
+      // Determine if a bot needs to act right now
+      let botSeat = null;
+      let botStep = null;
+
+      if (g.phase === 'bidding') {
+        const s = g.bidding.turn;
+        if (data.seats[s]?.isBot) {
+          botSeat = s;
+          botStep = 'bid';
+        }
+      } else if (g.phase === 'exchange_give') {
+        const p = getPartner(g.bidderSeat);
+        if (data.seats[p]?.isBot) {
+          botSeat = p;
+          botStep = 'exchange_give';
+        }
+      } else if (g.phase === 'exchange_return') {
+        if (data.seats[g.bidderSeat]?.isBot) {
+          botSeat = g.bidderSeat;
+          botStep = 'exchange_return';
+        }
+      } else if (g.phase === 'playing') {
+        if (g.activeAsk) {
+          if (g.activeAsk.stage === 'await_partner' && data.seats[g.activeAsk.responderSeat]?.isBot) {
+            botSeat = g.activeAsk.responderSeat;
+            botStep = 'respond_ask';
+          } else if (g.activeAsk.stage === 'asker_decide' && data.seats[g.activeAsk.askerSeat]?.isBot) {
+            botSeat = g.activeAsk.askerSeat;
+            botStep = 'decide_immediate';
+          }
+        } else if (data.seats[g.turn]?.isBot) {
+          botSeat = g.turn;
+          botStep = 'play';
+        }
+      }
+
+      if (botSeat === null) return;
+
+      uiState.botTimer = setTimeout(() => {
+        const currData = uiState.roomData;
+        const currGame = currData?.game;
+        if (!currGame) return;
+
+        if (botStep === 'bid' && currGame.phase === 'bidding' && currGame.bidding.turn === botSeat) {
+          const hand = currGame.hands[String(botSeat)] || [];
+          const maxWilling = evaluateBotBidStrength(hand);
+          const minBid = currGame.bidding.highestBid === 0 ? 60 : currGame.bidding.highestBid + 5;
+          const mustBid = currGame.bidding.highestBid === 0 && botSeat === currGame.bidding.firstForcedSeat;
+          if (mustBid || (minBid <= maxWilling && minBid <= 420)) {
+            dispatchRoomAction('bid', { botSeat, amount: minBid });
+          } else {
+            dispatchRoomAction('pass_bid', { botSeat });
+          }
+        } else if (botStep === 'exchange_give' && currGame.phase === 'exchange_give') {
+          const hand = currGame.hands[String(botSeat)] || [];
+          // Partner gives strongest 4 cards to bidder!
+          const sortedBest = [...hand].sort((a, b) => {
+            return (RANK_POINTS[parseCard(b).rank] * 2 + RANK_STRENGTH[parseCard(b).rank]) -
+                   (RANK_POINTS[parseCard(a).rank] * 2 + RANK_STRENGTH[parseCard(a).rank]);
+          });
+          dispatchRoomAction('exchange_give', { botSeat, cards: sortedBest.slice(0, 4) });
+        } else if (botStep === 'exchange_return' && currGame.phase === 'exchange_return') {
+          const hand = currGame.hands[String(botSeat)] || [];
+          const giveBack = pickBotExchangeCards(hand, 4);
+          dispatchRoomAction('exchange_return', { botSeat, cards: giveBack, targetBid: currGame.originalBid });
+        } else if (botStep === 'respond_ask' && currGame.activeAsk?.stage === 'await_partner') {
+          const avail = currGame.activeAsk.availablePairs || [];
+          let bestSuit = null;
+          if (avail.length > 0) {
+            bestSuit = [...avail].sort((a, b) => SUIT_META[b].points - SUIT_META[a].points)[0];
+          }
+          dispatchRoomAction('respond_ask', { botSeat, suit: bestSuit });
+        } else if (botStep === 'decide_immediate' && currGame.activeAsk?.stage === 'asker_decide') {
+          dispatchRoomAction('decide_immediate_trump', { botSeat, accept: true });
+        } else if (botStep === 'play' && currGame.phase === 'playing' && currGame.turn === botSeat && !currGame.activeAsk) {
+          // On lead turn: declare highest own pair if allowed, else consider asking partner, else play card
+          if (currGame.currentTrick.length === 0) {
+            if (canMakeTrumpImmediately(currGame, botSeat)) {
+              const ownPairs = getIntactPairs(currGame, botSeat);
+              if (ownPairs.length > 0) {
+                const best = [...ownPairs].sort((a, b) => SUIT_META[b].points - SUIT_META[a].points)[0];
+                dispatchRoomAction('declare_own_trump', { botSeat, suit: best });
+                return;
+              }
+            }
+            if (!currGame.askedThisTurn && !currGame.trumpMadeThisTurn) {
+              const ownPairs = getIntactPairs(currGame, botSeat);
+              if (ownPairs.length === 0) {
+                const halfOpts = getHalfAskOptions(currGame, botSeat);
+                if (currGame.completedTricks.length <= 4 && Math.random() < 0.35) {
+                  if (halfOpts.length > 0 && Math.random() < 0.5) {
+                    const bestHalf = [...halfOpts].sort((a, b) => SUIT_META[b.suit].points - SUIT_META[a.suit].points)[0];
+                    dispatchRoomAction('ask_half_trump', { botSeat, suit: bestHalf.suit });
+                  } else {
+                    dispatchRoomAction('ask_full_trump', { botSeat });
+                  }
+                  return;
+                }
+              }
+            }
+          }
+          const card = pickBotCardToPlay(currGame, botSeat);
+          dispatchRoomAction('play_card', { botSeat, card });
+        }
+      }, dealDelay + 680);
+    }
+
+    // =========================================================================
+    // 7. MULTIPLAYER TRANSPORT LAYER (FIRESTORE CLOUD OR PEERJS P2P + LOCAL)
+    // =========================================================================
+
+    function cleanupConnections() {
+      clearTimeout(uiState.botTimer);
+      clearTimeout(uiState.trickClearTimer);
+      clearTimeout(uiState.dealAnimTimer);
+
+      if (uiState.unsubRoom) {
+        try { uiState.unsubRoom(); } catch (_) {}
+        uiState.unsubRoom = null;
+      }
+      if (uiState.hostConn) {
+        try { uiState.hostConn.close(); } catch (_) {}
+        uiState.hostConn = null;
+      }
+      for (const uid of Object.keys(uiState.clientConns)) {
+        try { uiState.clientConns[uid].close(); } catch (_) {}
+      }
+      uiState.clientConns = {};
+      if (uiState.peer) {
+        try { uiState.peer.destroy(); } catch (_) {}
+        uiState.peer = null;
+      }
+    }
+
+    function applyIncomingRoomState(nextData) {
+      const prevSnap = uiState.prevSoundSnapshot;
+      const nextSnap = buildSoundSnapshot(nextData);
+      uiState.prevSoundSnapshot = nextSnap;
+
+      // Sync bid / raise defaults when phase or highestBid updates
+      if (nextData?.game) {
+        const g = nextData.game;
+        if (g.phase === 'bidding') {
+          const minBid = g.bidding.highestBid === 0 ? 60 : g.bidding.highestBid + 5;
+          if (uiState.bidAmount < minBid || uiState.bidAmount > 420) {
+            uiState.bidAmount = Math.min(420, minBid);
+          }
+        }
+        if (g.phase === 'exchange_return') {
+          if (uiState.raiseAmount < g.originalBid || uiState.raiseAmount > 420) {
+            uiState.raiseAmount = g.originalBid;
+          }
+        }
+        if (g.phase !== 'exchange_give' && g.phase !== 'exchange_return') {
+          uiState.selectedCards = [];
+        }
+      }
+
+      uiState.roomData = nextData;
+      uiState.screen = 'room';
+
+      processDealAnimation(nextData);
+      processIncomingReactions(nextData);
+      processIncomingSpeechBubbles(nextData);
+      processIncomingTrumpAnnouncement(nextData);
+      processTrickAndStackAnimations(nextData);
+      playTransitionSounds(prevSnap, nextSnap);
+
+      render();
+      scheduleHostAutomation();
+    }
+
+    function broadcastRoomStateToPeers() {
+      if (uiState.transport !== 'p2p' || !uiState.roomData) return;
+      const msg = { type: 'state', roomData: uiState.roomData };
+      for (const uid of Object.keys(uiState.clientConns)) {
+        const conn = uiState.clientConns[uid];
+        if (conn && conn.open) {
+          try { conn.send(msg); } catch (_) {}
+        }
+      }
+    }
+
+    async function initTransport() {
+      // Check if cloud Firestore config is injected by preview environment
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          const fbConfig = typeof __firebase_config === 'string'
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'),
+          ]);
+          const app = appMod.initializeApp(fbConfig);
+          const auth = authMod.getAuth(app);
+          const db = fsMod.getFirestore(app);
+          const appId = typeof __app_id !== 'undefined' ? __app_id : 'huutopussi-default';
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await authMod.signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await authMod.signInAnonymously(auth);
+          }
+
+          uiState.user = { uid: auth.currentUser?.uid || uiState.user.uid };
+          uiState.fb = { db, fsMod, appId };
+          uiState.transport = 'firestore';
+          uiState.screen = 'home';
+          render();
+          return;
+        } catch (err) {
+          console.warn('Firestore init failed, falling back to PeerJS:', err);
+        }
+      }
+
+      // Standalone browser mode: PeerJS WebRTC P2P (with local bot fallback)
+      uiState.transport = typeof window.Peer !== 'undefined' ? 'p2p' : 'local';
+      uiState.screen = 'home';
+      render();
+    }
+
+    function getFirestoreRoomRef(code) {
+      const { db, fsMod, appId } = uiState.fb;
+      return fsMod.doc(db, 'artifacts', appId, 'public', 'data', 'huutopussi_rooms', code);
+    }
+
+    function saveNickname(nick) {
+      const clean = (nick || '').trim().slice(0, 18);
+      uiState.nickname = clean;
+      try { localStorage.setItem('huutopussi_nick', clean); } catch (_) {}
+      return clean || 'Pelaaja';
+    }
+
+    function makeInitialRoomData(code, hostName) {
+      return {
+        roomCode: code,
+        hostUid: uiState.user.uid,
+        createdAt: Date.now(),
+        seats: [
+          { uid: uiState.user.uid, name: hostName, isBot: false },
+          null,
+          null,
+          null,
+        ],
+        reactions: { '0': null, '1': null, '2': null, '3': null },
+        game: null,
+      };
+    }
+
+    async function createRoom(rawNick) {
+      if (uiState.busy) return;
+      const nick = saveNickname(rawNick);
+      uiState.busy = true;
+      render();
+
+      cleanupConnections();
+      const code = generateRoomCode();
+      const initialRoom = makeInitialRoomData(code, nick);
+
+      try {
+        if (uiState.transport === 'firestore') {
+          const { fsMod } = uiState.fb;
+          const ref = getFirestoreRoomRef(code);
+          await fsMod.setDoc(ref, initialRoom);
+          uiState.roomCode = code;
+          syncRoomQueryParam(code);
+          uiState.unsubRoom = fsMod.onSnapshot(ref, (snap) => {
+            if (snap.exists()) {
+              applyIncomingRoomState(snap.data());
+            }
+          });
+          showToast(`Pelihuone ${code} luotu!`, 'success');
+        } else if (typeof window.Peer !== 'undefined') {
+          // Attempt PeerJS host registration with a graceful local fallback timeout
+          await new Promise((resolve) => {
+            let settled = false;
+            const finish = (mode) => {
+              if (settled) return;
+              settled = true;
+              uiState.transport = mode;
+              uiState.roomCode = code;
+              syncRoomQueryParam(code);
+              applyIncomingRoomState(initialRoom);
+              if (mode === 'p2p') {
+                showToast(`Pelihuone ${code} luotu (online-moninpeli valmis)!`, 'success');
+              } else {
+                showToast(`Huone ${code} avattu paikallisessa tilassa (voit pelata bottien kanssa).`, 'info');
+              }
+              resolve();
+            };
+
+            const fallbackTimer = setTimeout(() => finish('local'), 4500);
+            try {
+              const peer = new window.Peer(PEER_PREFIX + code, { debug: 0 });
+              uiState.peer = peer;
+
+              peer.on('open', () => {
+                clearTimeout(fallbackTimer);
+                finish('p2p');
+              });
+
+              peer.on('connection', (conn) => {
+                conn.on('open', () => {
+                  const cid = conn.peer;
+                  uiState.clientConns[cid] = conn;
+                  if (uiState.roomData) {
+                    try { conn.send({ type: 'state', roomData: uiState.roomData }); } catch (_) {}
+                  }
+                });
+                conn.on('data', (msg) => {
+                  if (!msg || !uiState.roomData) return;
+                  if (msg.type === 'action') {
+                    const cloned = deepClone(uiState.roomData);
+                    try {
+                      applyRoomAction(cloned, msg.action, msg.payload || {}, msg.actorUid);
+                      applyIncomingRoomState(cloned);
+                      broadcastRoomStateToPeers();
+                    } catch (err) {
+                      try { conn.send({ type: 'error', message: err.message || 'Toiminto epäonnistui.' }); } catch (_) {}
+                    }
+                  }
+                });
+                conn.on('close', () => {
+                  delete uiState.clientConns[conn.peer];
+                });
+              });
+
+              peer.on('error', () => {
+                clearTimeout(fallbackTimer);
+                finish('local');
+              });
+            } catch (_) {
+              clearTimeout(fallbackTimer);
+              finish('local');
+            }
+          });
+        } else {
+          uiState.transport = 'local';
+          uiState.roomCode = code;
+          syncRoomQueryParam(code);
+          applyIncomingRoomState(initialRoom);
+          showToast(`Pelihuone ${code} avattu!`, 'success');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Huoneen luonti epäonnistui.', 'error');
+      } finally {
+        uiState.busy = false;
+        render();
+      }
+    }
+
+    async function joinRoom(rawNick, rawCode) {
+      if (uiState.busy) return;
+      const nick = saveNickname(rawNick);
+      const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length < 4) {
+        showToast('Syötä voimassa oleva huonekoodi.', 'error');
+        return;
+      }
+
+      uiState.busy = true;
+      render();
+      cleanupConnections();
+
+      try {
+        if (uiState.transport === 'firestore') {
+          const { fsMod } = uiState.fb;
+          const ref = getFirestoreRoomRef(code);
+          const snap = await fsMod.getDoc(ref);
+          if (!snap.exists()) {
+            throw new Error(`Huonetta ${code} ei löytynyt.`);
+          }
+          uiState.roomCode = code;
+          syncRoomQueryParam(code);
+          uiState.unsubRoom = fsMod.onSnapshot(ref, (docSnap) => {
+            if (docSnap.exists()) {
+              applyIncomingRoomState(docSnap.data());
+            }
+          });
+          showToast(`Liitytty huoneeseen ${code}!`, 'success');
+        } else if (typeof window.Peer !== 'undefined') {
+          await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => {
+              cleanupConnections();
+              reject(new Error(`Huoneeseen ${code} ei saatu yhteyttä.`));
+            }, 8000);
+
+            const peer = new window.Peer(undefined, { debug: 0 });
+            uiState.peer = peer;
+
+            peer.on('open', () => {
+              const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+              uiState.hostConn = conn;
+
+              conn.on('data', (msg) => {
+                if (!msg) return;
+                if (msg.type === 'state' && msg.roomData) {
+                  clearTimeout(timeout);
+                  uiState.transport = 'p2p';
+                  uiState.roomCode = code;
+                  syncRoomQueryParam(code);
+                  applyIncomingRoomState(msg.roomData);
+                  resolve();
+                } else if (msg.type === 'error') {
+                  SFX.play('error');
+                  showToast(msg.message || 'Toiminto epäonnistui.', 'error');
+                }
+              });
+
+              conn.on('close', () => {
+                showToast('Yhteys huoneen isäntään katkesi.', 'error');
+                leaveRoom();
+              });
+
+              conn.on('error', () => {
+                clearTimeout(timeout);
+                reject(new Error(`Huonetta ${code} ei löytynyt.`));
+              });
+            });
+
+            peer.on('error', () => {
+              clearTimeout(timeout);
+              reject(new Error(`Huonetta ${code} ei löytynyt.`));
+            });
+          });
+          showToast(`Liitytty huoneeseen ${code}!`, 'success');
+        } else {
+          throw new Error('Moninpeliyhteys ei ole käytettävissä.');
+        }
+      } catch (err) {
+        console.error(err);
+        cleanupConnections();
+        showToast(err.message || 'Huoneeseen liittyminen epäonnistui.', 'error');
+      } finally {
+        uiState.busy = false;
+        render();
+      }
+    }
+
+    function leaveRoom() {
+      cleanupConnections();
+      uiState.roomCode = null;
+      uiState.roomData = null;
+      uiState.selectedCards = [];
+      uiState.openModal = null;
+      uiState.reactionPickerOpen = false;
+      uiState.prevSoundSnapshot = null;
+      uiState.activeSpeechBubbles = {};
+      uiState.activeReactions = {};
+      uiState.trumpAnnouncement = null;
+      uiState.dealAnimActive = false;
+      uiState.screen = 'home';
+      syncRoomQueryParam(null);
+      render();
+    }
+
+    async function dispatchRoomAction(action, payload = {}) {
+      if (!uiState.roomData || !uiState.roomCode) return;
+
+      try {
+        if (uiState.transport === 'firestore') {
+          const { db, fsMod } = uiState.fb;
+          const ref = getFirestoreRoomRef(uiState.roomCode);
+          await fsMod.runTransaction(db, async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error('Huonetta ei enää ole.');
+            const cloned = deepClone(snap.data());
+            applyRoomAction(cloned, action, payload, uiState.user.uid);
+            tx.set(ref, cloned);
+          });
+        } else if (uiState.roomData.hostUid === uiState.user.uid) {
+          // Host executes authoritatively and broadcasts
+          const cloned = deepClone(uiState.roomData);
+          applyRoomAction(cloned, action, payload, uiState.user.uid);
+          applyIncomingRoomState(cloned);
+          broadcastRoomStateToPeers();
+        } else if (uiState.hostConn && uiState.hostConn.open) {
+          // Guest sends action to host
+          uiState.hostConn.send({
+            type: 'action',
+            action,
+            payload,
+            actorUid: uiState.user.uid,
+          });
+        } else {
+          showToast('Yhteys isäntään puuttuu.', 'error');
+        }
+      } catch (err) {
+        SFX.play('error');
+        showToast(err.message || 'Toiminto epäonnistui.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 8. MODERN PLAYING CARDS & ILLUSTRATED FACE CARDS (SVG)
+    // =========================================================================
+
+    function getFaceCardSvg(rank, suit) {
+      const m = SUIT_META[suit];
+      const primary = m.colorClass === 'red' ? '#e11d48' : '#0f172a';
+      const accent = m.colorClass === 'red' ? '#fda4af' : '#94a3b8';
+      const gold = '#f59e0b';
+      const bgTint = m.colorClass === 'red' ? 'rgba(225, 29, 72, 0.07)' : 'rgba(15, 23, 42, 0.06)';
+
+      if (rank === 'A') {
+        return `
+          <svg viewBox="0 0 60 76" class="w-full h-full" aria-hidden="true">
+            <rect x="4" y="4" width="52" height="68" rx="7" fill="${bgTint}" stroke="${accent}" stroke-width="1" stroke-dasharray="2 2"/>
+            <circle cx="30" cy="38" r="19" fill="none" stroke="${gold}" stroke-width="1.3" opacity="0.7"/>
+            <text x="30" y="47" text-anchor="middle" font-size="30" fill="${primary}">${m.symbol}</text>
+          </svg>
+        `;
+      }
+      if (rank === 'K') {
+        return `
+          <svg viewBox="0 0 60 76" class="w-full h-full" aria-hidden="true">
+            <rect x="4" y="4" width="52" height="68" rx="7" fill="${bgTint}" stroke="${accent}" stroke-width="1"/>
+            <!-- Crown -->
+            <path d="M16 25 L20 13 L26 20 L30 10 L34 20 L40 13 L44 25 Z" fill="${gold}" stroke="${primary}" stroke-width="1.3" stroke-linejoin="round"/>
+            <rect x="16" y="25" width="28" height="3.5" rx="1.5" fill="${primary}"/>
+            <!-- Stylized Noble Figure -->
+            <circle cx="30" cy="36" r="7" fill="#fef3c7" stroke="${primary}" stroke-width="1.4"/>
+            <path d="M15 64 C16 50 22 45 30 45 C38 45 44 50 45 64 Z" fill="${primary}"/>
+            <path d="M25 46 L30 56 L35 46" fill="none" stroke="${gold}" stroke-width="2" stroke-linecap="round"/>
+            <text x="30" y="61" text-anchor="middle" font-size="12" fill="#ffffff">${m.symbol}</text>
+          </svg>
+        `;
+      }
+      if (rank === 'Q') {
+        return `
+          <svg viewBox="0 0 60 76" class="w-full h-full" aria-hidden="true">
+            <rect x="4" y="4" width="52" height="68" rx="7" fill="${bgTint}" stroke="${accent}" stroke-width="1"/>
+            <!-- Tiara -->
+            <path d="M18 25 Q30 11 42 25 Z" fill="${gold}" stroke="${primary}" stroke-width="1.2"/>
+            <circle cx="30" cy="15" r="2.2" fill="${primary}"/>
+            <!-- Stylized Queen Figure -->
+            <circle cx="30" cy="35" r="7" fill="#fef3c7" stroke="${primary}" stroke-width="1.4"/>
+            <path d="M17 64 C19 49 23 44 30 44 C37 44 41 49 43 64 Z" fill="${primary}"/>
+            <circle cx="30" cy="46" r="2.5" fill="${gold}"/>
+            <text x="30" y="60" text-anchor="middle" font-size="12" fill="#ffffff">${m.symbol}</text>
+          </svg>
+        `;
+      }
+      if (rank === 'J') {
+        return `
+          <svg viewBox="0 0 60 76" class="w-full h-full" aria-hidden="true">
+            <rect x="4" y="4" width="52" height="68" rx="7" fill="${bgTint}" stroke="${accent}" stroke-width="1"/>
+            <!-- Feather Hat -->
+            <path d="M16 26 Q30 14 44 26 Z" fill="${primary}"/>
+            <path d="M36 20 Q46 10 47 21" fill="none" stroke="${gold}" stroke-width="2.2" stroke-linecap="round"/>
+            <!-- Stylized Jack Figure -->
+            <circle cx="30" cy="35" r="7" fill="#fef3c7" stroke="${primary}" stroke-width="1.4"/>
+            <path d="M18 64 L22 46 L38 46 L42 64 Z" fill="${primary}"/>
+            <line x1="30" y1="46" x2="30" y2="64" stroke="${gold}" stroke-width="1.8"/>
+            <text x="30" y="59" text-anchor="middle" font-size="11" fill="#ffffff">${m.symbol}</text>
+          </svg>
+        `;
+      }
+      return '';
+    }
+
+    function renderPlayingCardHtml(cardId, opts = {}) {
+      const {
+        sizeClass = 'hand-card-size',
+        inlineStyle = '',
+        extraClass = '',
+        dataAttr = '',
+        compact = false,
+      } = opts;
+      const { suit, rank } = parseCard(cardId);
+      const m = SUIT_META[suit];
+      const isFace = rank === 'A' || rank === 'K' || rank === 'Q' || rank === 'J';
+
+      const cornerRankClass = compact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm';
+      const cornerSuitClass = compact ? 'text-[10px] sm:text-xs' : 'text-[11px] sm:text-xs';
+
+      const centerHtml = isFace
+        ? `<div class="absolute inset-x-1.5 inset-y-4 sm:inset-x-2 sm:inset-y-5 flex items-center justify-center pointer-events-none">${getFaceCardSvg(rank, suit)}</div>`
+        : `<div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+             <span class="${compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'} opacity-90 drop-shadow-sm">${m.symbol}</span>
+           </div>`;
+
+      return `
+        <div ${dataAttr} style="${inlineStyle}" class="playing-card ${m.colorClass} ${sizeClass} ${extraClass}">
+          <div class="absolute top-1 left-1.5 flex flex-col items-center leading-none font-extrabold">
+            <span class="${cornerRankClass}">${rank}</span>
+            <span class="${cornerSuitClass}">${m.symbol}</span>
+          </div>
+          ${centerHtml}
+          <div class="absolute bottom-1 right-1.5 flex flex-col items-center leading-none font-extrabold rotate-180">
+            <span class="${cornerRankClass}">${rank}</span>
+            <span class="${cornerSuitClass}">${m.symbol}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. SCREEN RENDERERS (LOADING, HOME, LOBBY, GAME, MODALS)
+    // =========================================================================
+
+    function renderLoadingScreen() {
+      return `
+        <div class="flex-1 flex items-center justify-center p-6">
+          <div class="wood-panel rounded-3xl p-8 text-center max-w-sm w-full space-y-4">
+            <div class="text-4xl tracking-widest">♠️ ♥️ ♣️ ♦️</div>
+            <h1 class="font-serif-title text-2xl font-bold text-amber-200">Huutopussi</h1>
+            <p class="text-sm text-slate-300">Valmistellaan pelipöytää...</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHomeScreen() {
+      const hasInvite = Boolean(uiState.invitedRoomCode);
+      return `
+        <div class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6">
+          <div class="w-full max-w-md space-y-5">
+            <!-- Hero Brand -->
+            <div class="text-center space-y-2">
+              <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-xs font-semibold">
+                <span>♠️ ♥️ ♣️ ♦️</span>
+                <span>Klassinen suomalainen parikorttipeli</span>
+              </div>
+              <h1 class="font-serif-title text-4xl sm:text-5xl font-extrabold bg-gradient-to-b from-amber-100 via-amber-200 to-amber-400 bg-clip-text text-transparent">
+                Huutopussi
+              </h1>
+              <p class="text-sm text-slate-300">Pelaa kavereiden kanssa verkossa tai bottien seurassa suoraan selaimessa.</p>
+            </div>
+
+            ${hasInvite ? `
+              <div class="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 px-4 py-3 text-center text-sm text-emerald-100">
+                🎉 Sinut on kutsuttu pelihuoneeseen <strong class="text-amber-300 tracking-wider">${escapeHtml(uiState.invitedRoomCode)}</strong>! Syötä nimesi ja liity mukaan.
+              </div>
+            ` : ''}
+
+            <!-- Main Card -->
+            <div class="wood-panel rounded-[28px] p-5 sm:p-7 space-y-5">
+              <div class="space-y-1.5">
+                <label for="input-nickname" class="block text-xs font-bold uppercase tracking-wider text-amber-200/90">Nimimerkkisi</label>
+                <input
+                  id="input-nickname"
+                  type="text"
+                  maxlength="18"
+                  value="${escapeHtml(uiState.nickname)}"
+                  placeholder="Esim. Matti"
+                  class="w-full px-4 py-3 rounded-xl bg-slate-950/70 border border-white/15 focus:border-amber-400 focus:outline-none text-base text-white placeholder-slate-500"
+                />
+              </div>
+
+              ${hasInvite ? `
+                <button id="btn-join-room" ${uiState.busy ? 'disabled' : ''} class="w-full py-3.5 rounded-xl btn-gold text-base font-extrabold">
+                  ${uiState.busy ? 'Yhdistetään...' : `Liity huoneeseen ${escapeHtml(uiState.invitedRoomCode)}`}
+                </button>
+                <div class="flex items-center gap-3 text-xs text-slate-400">
+                  <div class="h-px flex-1 bg-white/10"></div>
+                  <span>tai</span>
+                  <div class="h-px flex-1 bg-white/10"></div>
+                </div>
+                <button id="btn-create-room" ${uiState.busy ? 'disabled' : ''} class="w-full py-3 rounded-xl btn-subtle text-sm font-bold">
+                  Luo oma uusi pelihuone
+                </button>
+              ` : `
+                <button id="btn-create-room" ${uiState.busy ? 'disabled' : ''} class="w-full py-3.5 rounded-xl btn-gold text-base font-extrabold">
+                  ${uiState.busy ? 'Luodaan huonetta...' : '✨ Luo uusi pelihuone'}
+                </button>
+
+                <div class="flex items-center gap-3 text-xs text-slate-400">
+                  <div class="h-px flex-1 bg-white/10"></div>
+                  <span>tai liity koodilla</span>
+                  <div class="h-px flex-1 bg-white/10"></div>
+                </div>
+
+                <div class="flex gap-2">
+                  <input
+                    id="input-room-code"
+                    type="text"
+                    maxlength="8"
+                    value="${escapeHtml(uiState.joinInputCode)}"
+                    placeholder="KOODI"
+                    class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-slate-950/70 border border-white/15 focus:border-emerald-400 focus:outline-none text-base font-bold uppercase tracking-widest text-white placeholder-slate-500"
+                  />
+                  <button id="btn-join-room" ${uiState.busy ? 'disabled' : ''} class="px-5 py-3 rounded-xl btn-emerald text-sm font-bold shrink-0">
+                    Liity
+                  </button>
+                </div>
+              `}
+
+              <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                <button id="btn-open-rules" class="px-3.5 py-2 rounded-xl btn-subtle text-xs font-semibold">
+                  📖 Pelin säännöt
+                </button>
+                <button id="btn-toggle-sound" class="px-3.5 py-2 rounded-xl btn-subtle text-xs font-semibold">
+                  ${uiState.soundEnabled ? '🔊 Äänet päällä' : '🔇 Äänet pois'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLobbyScreen(data) {
+      const isHost = data.hostUid === uiState.user.uid;
+      const mySeat = data.seats.findIndex(s => s && !s.isBot && s.uid === uiState.user.uid);
+      const allSeated = data.seats.every(Boolean);
+
+      const renderLobbySeat = (seatIdx) => {
+        const s = data.seats[seatIdx];
+        const team = getTeam(seatIdx);
+        const teamBadge = team === 0
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30">Pari A</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-400/20 text-sky-200 border border-sky-300/30">Pari B</span>';
+
+        return `
+          <div class="wood-panel rounded-2xl p-3.5 flex flex-col gap-2.5 ${s && !s.isBot && s.uid === uiState.user.uid ? 'ring-2 ring-amber-400/80' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">${SEAT_LABELS[seatIdx]}</span>
+              ${teamBadge}
+            </div>
+            ${s ? `
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-sm sm:text-base text-white break-words">
+                  ${s.isBot ? '🤖 ' : '👤 '}${escapeHtml(s.name)}
+                </div>
+                ${isHost && s.isBot ? `
+                  <button data-remove-bot="${seatIdx}" class="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-200 text-xs font-semibold shrink-0">
+                    Poista
+                  </button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="text-xs text-slate-400 italic">Vapaa paikka</div>
+              <div class="flex gap-2 flex-wrap">
+                <button data-sit-seat="${seatIdx}" class="flex-1 px-3 py-2 rounded-xl btn-emerald text-xs font-bold">
+                  Istu tähän
+                </button>
+                ${isHost ? `
+                  <button data-add-bot="${seatIdx}" class="px-3 py-2 rounded-xl btn-subtle text-xs font-semibold">
+                    + Botti
+                  </button>
+                ` : ''}
+              </div>
+            `}
+          </div>
+        `;
+      };
+
+      return `
+        <div class="flex-1 flex flex-col w-full max-w-4xl mx-auto p-3 sm:p-6 gap-4">
+          <!-- Header -->
+          <div class="wood-panel rounded-2xl px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="font-serif-title text-xl font-bold text-amber-200">Huutopussi</span>
+              <button id="btn-copy-code" class="px-3 py-1 rounded-xl bg-amber-400/15 border border-amber-300/35 text-amber-200 text-xs sm:text-sm font-extrabold tracking-widest">
+                📋 ${escapeHtml(data.roomCode)}
+              </button>
+              <button id="btn-copy-invite" class="px-3 py-1 rounded-xl btn-emerald text-xs font-bold">
+                🔗 Kopioi kutsulinkki
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-toggle-sound" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold">${uiState.soundEnabled ? '🔊' : '🔇'}</button>
+              <button id="btn-open-rules" class="px-3 py-1.5 rounded-xl btn-subtle text-xs font-semibold">📖 Säännöt</button>
+              <button id="btn-leave-room" class="px-3 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 text-xs font-semibold">Poistu</button>
+            </div>
+          </div>
+
+          <!-- Table Lobby Grid -->
+          <div class="table-felt rounded-[30px] p-4 sm:p-7 flex-1 flex flex-col justify-between gap-4 relative">
+            <div class="max-w-xs mx-auto w-full">${renderLobbySeat(2)}</div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+              <div>${renderLobbySeat(1)}</div>
+
+              <div class="wood-panel rounded-2xl p-4 text-center space-y-3">
+                <div class="text-xs text-amber-200/85 font-semibold">Vastakkain istuvat pelaavat parina</div>
+                <div class="text-[11px] text-slate-300">
+                  Pari A: Etelä + Pohjoinen<br/>
+                  Pari B: Länsi + Itä
+                </div>
+                <button id="btn-copy-invite-center" class="w-full py-2 rounded-xl btn-subtle text-xs font-bold">
+                  🔗 Jaa kutsulinkki kavereille
+                </button>
+                ${mySeat >= 0 ? `
+                  <button id="btn-stand-up" class="w-full py-1.5 rounded-xl btn-subtle text-xs text-slate-300">
+                    Nouse pöydästä
+                  </button>
+                ` : ''}
+                ${isHost ? `
+                  <div class="space-y-2 pt-1">
+                    ${!allSeated ? `
+                      <button id="btn-fill-bots" class="w-full py-2 rounded-xl btn-subtle text-xs font-bold">
+                        🤖 Täytä tyhjät paikat boteilla
+                      </button>
+                    ` : ''}
+                    <button id="btn-start-game" ${allSeated ? '' : 'disabled'} class="w-full py-3 rounded-xl btn-gold text-sm font-extrabold">
+                      ▶️ Aloita peli
+                    </button>
+                  </div>
+                ` : `
+                  <div class="text-xs text-amber-200/80 italic pt-1">Odotetaan isännän aloittavan pelin...</div>
+                `}
+              </div>
+
+              <div>${renderLobbySeat(3)}</div>
+            </div>
+
+            <div class="max-w-xs mx-auto w-full">${renderLobbySeat(0)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWonTricksStackHtml(count, isNewest) {
+      if (!count || count <= 0) return '';
+      const visible = Math.min(count, 9);
+      let cardsHtml = '';
+      for (let i = 0; i < visible; i++) {
+        // Alternate crosswise: vertical (0deg) and horizontal (90deg) with subtle natural angle
+        const rot = i % 2 === 0 ? -4 + (i % 3) * 2 : 86 + (i % 3) * 2;
+        const offsetY = -i * 1.3;
+        const newestCls = (isNewest && i === visible - 1) ? 'newest' : '';
+        cardsHtml += `
+          <div
+            class="won-trick-packet ${newestCls}"
+            style="--rot:${rot}deg; transform: translate(-50%, calc(-50% + ${offsetY}px)) rotate(${rot}deg); z-index:${i + 1};"
+          ></div>
+        `;
+      }
+      return `
+        <div class="won-tricks-pile" title="${count} voitettua tikkiä">
+          ${cardsHtml}
+          <span class="absolute -bottom-1 -right-1 z-20 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold leading-none shadow">
+            ${count}
+          </span>
+        </div>
+      `;
+    }
+
+    function renderSpeechBubbleHtml(seatIdx) {
+      const sp = uiState.activeSpeechBubbles[String(seatIdx)];
+      if (!sp || sp.expiresAt < performance.now()) return '';
+      const clsMap = {
+        bid: 'speech-bubble-bid',
+        pass: 'speech-bubble-pass',
+        ban: 'speech-bubble-ban',
+        ask: 'speech-bubble-ask',
+        yes: 'speech-bubble-yes',
+        no: 'speech-bubble-no',
+        trump: 'speech-bubble-trump',
+      };
+      const cls = clsMap[sp.kind] || 'speech-bubble-bid';
+      return `
+        <div class="speech-bubble-floating" style="--bubble-dur:${sp.durationMs}ms;">
+          <div class="speech-bubble ${cls}">${sp.label}</div>
+        </div>
+      `;
+    }
+
+    function renderReactionBubbleHtml(seatIdx) {
+      const rx = uiState.activeReactions[String(seatIdx)];
+      if (!rx || rx.expiresAt < performance.now()) return '';
+      return `<div class="reaction-bubble">${rx.emoji}</div>`;
+    }
+
+    function renderSeatBadge(data, seatIdx, position, wonCounts) {
+      const g = data.game;
+      const seatObj = data.seats[seatIdx];
+      const name = seatObj?.name || SEAT_LABELS[seatIdx];
+      const isBot = seatObj?.isBot;
+      const team = getTeam(seatIdx);
+      const isDealer = g.dealer === seatIdx;
+      const isBidder = !g.noBidDeal && g.bidderSeat === seatIdx;
+
+      const isTurn = (g.phase === 'bidding' && g.bidding.turn === seatIdx) ||
+                     (g.phase === 'exchange_give' && getPartner(g.bidderSeat) === seatIdx) ||
+                     (g.phase === 'exchange_return' && g.bidderSeat === seatIdx) ||
+                     (g.phase === 'playing' && !g.activeAsk && g.turn === seatIdx) ||
+                     (g.phase === 'playing' && g.activeAsk?.stage === 'await_partner' && g.activeAsk.responderSeat === seatIdx) ||
+                     (g.phase === 'playing' && g.activeAsk?.stage === 'asker_decide' && g.activeAsk.askerSeat === seatIdx);
+
+      const handCount = (g.hands[String(seatIdx)] || []).length;
+      const bidStatus = g.phase === 'bidding' ? g.bidding.lastBids[String(seatIdx)] : null;
+      const isMe = position === 'bottom';
+
+      const teamDot = team === 0 ? 'bg-amber-400' : 'bg-sky-400';
+      const stackHtml = renderWonTricksStackHtml(wonCounts[seatIdx], uiState.newestWonSeat === seatIdx);
+
+      // Compact mini card fan for opponents/partner
+      let cardFanHtml = '';
+      if (!isMe && handCount > 0) {
+        const showCards = Math.min(handCount, 9);
+        const miniCards = Array.from({ length: showCards }).map((_, idx) =>
+          `<div class="card-back w-2.5 h-4 sm:w-3 sm:h-5 -ml-1.5 first:ml-0"></div>`
+        ).join('');
+        cardFanHtml = `<div class="flex items-center mt-1">${miniCards}<span class="ml-1.5 text-[10px] text-slate-300 font-semibold">${handCount}</span></div>`;
+      }
+
+      return `
+        <div class="relative inline-flex items-center gap-2">
+          ${position === 'right' ? stackHtml : ''}
+          <div class="relative wood-panel rounded-2xl px-3 py-1.5 sm:px-3.5 sm:py-2 transition-all ${isTurn ? 'active-turn-ring' : ''}">
+            ${renderSpeechBubbleHtml(seatIdx)}
+            ${renderReactionBubbleHtml(seatIdx)}
+            <div class="flex items-center gap-1.5 whitespace-nowrap">
+              <span class="w-2 h-2 rounded-full shrink-0 ${teamDot}"></span>
+              <span class="font-bold text-xs sm:text-sm text-white">${isBot ? '🤖 ' : ''}${escapeHtml(name)}</span>
+              ${isDealer ? '<span class="px-1.5 py-0.5 rounded-md bg-white/15 text-[10px] font-bold text-amber-200" title="Jakaja">J</span>' : ''}
+              ${isBidder ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-400/25 border border-amber-300/40 text-[10px] font-extrabold text-amber-200" title="Huutaja">🎯 ${g.targetBid}</span>` : ''}
+            </div>
+            ${bidStatus === 'Pass' || bidStatus === 'Kielto' ? `
+              <div class="mt-0.5 text-[10px] font-bold ${bidStatus === 'Kielto' ? 'text-red-300' : 'text-slate-400'}">${bidStatus === 'Kielto' ? '🚫 Huutokielto' : 'Passannut'}</div>
+            ` : ''}
+            ${cardFanHtml}
+          </div>
+          ${position !== 'right' ? stackHtml : ''}
+        </div>
+      `;
+    }
+
+    function renderDealAnimationOverlay(dealerRelPos) {
+      // Deck shuffles in center for 0.72s, then flies 16 quick cards clockwise starting from seat after dealer
+      const targets = {
+        bottom: { dx: 0, dy: 130 },
+        left: { dx: -155, dy: 0 },
+        top: { dx: 0, dy: -125 },
+        right: { dx: 155, dy: 0 },
+      };
+      const order = ['bottom', 'left', 'top', 'right'];
+      const startIdx = (order.indexOf(dealerRelPos) + 1) % 4;
+      let flyCardsHtml = '';
+      for (let i = 0; i < 16; i++) {
+        const pos = order[(startIdx + i) % 4];
+        const t = targets[pos];
+        const delay = (0.72 + i * 0.06).toFixed(2);
+        const drot = (i % 2 === 0 ? 1 : -1) * (135 + (i % 4) * 20);
+        flyCardsHtml += `
+          <div
+            class="deal-fly-card card-back"
+            style="--dx:${t.dx}px; --dy:${t.dy}px; --drot:${drot}deg; animation-delay:${delay}s;"
+          ></div>
+        `;
+      }
+
+      return `
+        <div class="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">
+          <div class="relative w-32 h-32">
+            <div class="card-back w-12 h-16 absolute top-1/2 left-1/2 shuffle-left-anim"></div>
+            <div class="card-back w-12 h-16 absolute top-1/2 left-1/2 shuffle-right-anim"></div>
+            ${flyCardsHtml}
+          </div>
+          <div class="absolute bottom-6 px-4 py-1.5 rounded-full bg-slate-950/80 border border-amber-300/35 text-xs font-bold text-amber-200">
+            🃏 Sekoitetaan ja jaetaan kortit...
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGameScreen(data) {
+      const g = data.game;
+      const mySeat = data.seats.findIndex(s => s && !s.isBot && s.uid === uiState.user.uid);
+      const viewerSeat = mySeat >= 0 ? mySeat : 0;
+
+      // Relative seating clockwise around viewer: bottom, left, top (partner), right
+      const relSeats = {
+        bottom: viewerSeat,
+        left: (viewerSeat + 1) % 4,
+        top: (viewerSeat + 2) % 4,
+        right: (viewerSeat + 3) % 4,
+      };
+      const seatToRel = {};
+      for (const [pos, s] of Object.entries(relSeats)) {
+        seatToRel[s] = pos;
+      }
+
+      const wonCounts = [0, 0, 0, 0];
+      for (const tr of (g.completedTricks || [])) {
+        if (tr.winner >= 0 && tr.winner < 4) wonCounts[tr.winner] += 1;
+      }
+
+      // Current trump chip in top bar
+      const trumpChip = g.currentTrump
+        ? `<span class="px-2.5 py-1 rounded-xl bg-amber-400/20 border border-amber-300/45 text-amber-100 text-xs sm:text-sm font-extrabold">
+             Valtti: ${suitIconHtml(g.currentTrump)} ${SUIT_META[g.currentTrump].name}
+           </span>`
+        : `<span class="px-2.5 py-1 rounded-xl bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold">Ei valttia</span>`;
+
+      // Trump announcement banner
+      let trumpBannerHtml = '';
+      if (uiState.trumpAnnouncement && uiState.trumpAnnouncement.expiresAt > performance.now()) {
+        const ta = uiState.trumpAnnouncement;
+        trumpBannerHtml = `
+          <div class="trump-announce-banner w-[90%] max-w-md">
+            <div class="rounded-2xl px-4 py-2.5 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 shadow-2xl border border-amber-100 text-center">
+              <div class="text-xs sm:text-sm font-extrabold tracking-tight">
+                👑 UUSI VALTTI: ${suitIconHtml(ta.suit)} ${SUIT_META[ta.suit].name.toUpperCase()} (+${ta.points} p)
+              </div>
+              <div class="text-[11px] font-bold opacity-85">
+                ${escapeHtml(ta.playerName)} (${getTeamShort(ta.team)})
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Pending trumps indicator (visible on felt)
+      const pendingHtml = (g.pendingTrumps || []).length > 0
+        ? `<div class="flex flex-wrap justify-center gap-1.5">
+             ${g.pendingTrumps.map(p => `
+               <span class="px-2.5 py-0.5 rounded-full bg-sky-950/80 border border-sky-400/40 text-[11px] font-semibold text-sky-200">
+                 ⏳ Odottava ${suitIconHtml(p.suit)} (${getTeamShort(p.team)})
+               </span>
+             `).join('')}
+           </div>`
+        : '';
+
+      // Center Felt Area (Trick cards OR Bidding/Exchange/Ask panel)
+      let centerHtml = '';
+      const isMyBidTurn = g.phase === 'bidding' && mySeat === g.bidding.turn;
+
+      if (uiState.dealAnimActive) {
+        centerHtml = '';
+      } else if (g.phase === 'bidding') {
+        const minBid = g.bidding.highestBid === 0 ? 60 : g.bidding.highestBid + 5;
+        const curAmt = Math.max(minBid, Math.min(420, uiState.bidAmount));
+        const mustBid = g.bidding.highestBid === 0 && mySeat === g.bidding.firstForcedSeat;
+        const quickSteps = [minBid, minBid + 5, minBid + 10, minBid + 20].filter(v => v <= 420);
+
+        centerHtml = `
+          <div class="wood-panel rounded-2xl p-3.5 sm:p-5 w-full max-w-sm text-center space-y-3 z-20">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Huutovaihe</div>
+            <div class="text-sm text-slate-200">
+              ${g.bidding.highestBid > 0
+                ? `Korkein huuto: <strong class="text-amber-300 text-base">${g.bidding.highestBid}</strong> (${escapeHtml(getSeatName(data, g.bidding.highestBidder))})`
+                : 'Alin huuto on 60.'}
+            </div>
+            ${isMyBidTurn ? `
+              <div class="space-y-2.5 pt-1">
+                <div class="flex items-center justify-center gap-2">
+                  <button id="btn-bid-minus" class="w-10 h-10 rounded-xl btn-subtle font-extrabold text-lg">−</button>
+                  <div class="px-4 py-2 rounded-xl bg-slate-950/80 border border-amber-400/40 text-amber-200 font-extrabold text-xl min-w-[84px]">${curAmt}</div>
+                  <button id="btn-bid-plus" class="w-10 h-10 rounded-xl btn-subtle font-extrabold text-lg">+</button>
+                </div>
+                <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                  ${quickSteps.map(v => `
+                    <button data-quick-bid="${v}" class="px-2.5 py-1 rounded-lg ${curAmt === v ? 'bg-amber-400 text-slate-950 font-extrabold' : 'btn-subtle text-xs'} text-xs">${v}</button>
+                  `).join('')}
+                </div>
+                <div class="flex gap-2">
+                  <button id="btn-submit-bid" class="flex-1 py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                    Huuda ${curAmt}
+                  </button>
+                  <button id="btn-pass-bid" ${mustBid ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl btn-subtle text-sm font-bold">
+                    Pass
+                  </button>
+                </div>
+                ${mustBid ? '<div class="text-[11px] text-amber-200/80">Ensimmäisen huutajan on pakko huutaa.</div>' : ''}
+              </div>
+            ` : `
+              <div class="text-xs text-slate-300 italic">
+                Odotetaan pelaajan <strong>${escapeHtml(getSeatName(data, g.bidding.turn))}</strong> huutoa...
+              </div>
+            `}
+          </div>
+        `;
+      } else if (g.phase === 'exchange_give') {
+        const partner = getPartner(g.bidderSeat);
+        const isPartner = mySeat === partner;
+        centerHtml = `
+          <div class="wood-panel rounded-2xl p-4 w-full max-w-sm text-center space-y-3 z-20">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Korttien vaihto (1/2)</div>
+            <div class="text-sm text-slate-200">
+              <strong>${escapeHtml(getSeatName(data, g.bidderSeat))}</strong> voitti huudon (<strong>${g.originalBid}</strong>).
+            </div>
+            ${isPartner ? `
+              <p class="text-xs text-amber-100/90">Valitse kädestäsi <strong>4 korttia</strong> annettavaksi parillesi (${uiState.selectedCards.length}/4).</p>
+              <button id="btn-confirm-give" ${uiState.selectedCards.length === 4 ? '' : 'disabled'} class="w-full py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                Anna 4 korttia parille
+              </button>
+            ` : `
+              <p class="text-xs text-slate-300 italic">Odotetaan, että <strong>${escapeHtml(getSeatName(data, partner))}</strong> antaa 4 korttia...</p>
+            `}
+          </div>
+        `;
+      } else if (g.phase === 'exchange_return') {
+        const isBidder = mySeat === g.bidderSeat;
+        const curRaise = Math.max(g.originalBid, Math.min(420, uiState.raiseAmount));
+        centerHtml = `
+          <div class="wood-panel rounded-2xl p-4 w-full max-w-sm text-center space-y-3 z-20">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Korttien vaihto (2/2)</div>
+            ${isBidder ? `
+              <p class="text-xs text-amber-100/90">
+                Sait 4 korttia (vihreä kehys). Halutessasi korota tavoitetta ja valitse <strong>4 korttia</strong> takaisin (${uiState.selectedCards.length}/4).
+              </p>
+              <div class="flex items-center justify-center gap-2">
+                <span class="text-xs text-slate-300">Tavoite:</span>
+                <button id="btn-raise-minus" class="w-8 h-8 rounded-lg btn-subtle font-bold">−</button>
+                <span class="px-3 py-1 rounded-lg bg-slate-950/80 border border-amber-400/40 text-amber-200 font-extrabold text-base min-w-[64px]">${curRaise}</span>
+                <button id="btn-raise-plus" class="w-8 h-8 rounded-lg btn-subtle font-bold">+</button>
+              </div>
+              <button id="btn-confirm-return" ${uiState.selectedCards.length === 4 ? '' : 'disabled'} class="w-full py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                Palauta 4 korttia & aloita tikki
+              </button>
+            ` : `
+              <p class="text-xs text-slate-300 italic">Odotetaan, että <strong>${escapeHtml(getSeatName(data, g.bidderSeat))}</strong> palauttaa 4 korttia...</p>
+            `}
+          </div>
+        `;
+      } else if (g.phase === 'playing' && g.activeAsk) {
+        const ask = g.activeAsk;
+        if (ask.stage === 'await_partner') {
+          if (mySeat === ask.responderSeat) {
+            if (ask.kind === 'full') {
+              const avail = ask.availablePairs || [];
+              centerHtml = `
+                <div class="wood-panel rounded-2xl p-4 w-full max-w-sm text-center space-y-3 z-20">
+                  <div class="text-xs font-bold uppercase tracking-wider text-sky-300">Valttikysymys pariltasi</div>
+                  <p class="text-sm text-white"><strong>${escapeHtml(getSeatName(data, ask.askerSeat))}</strong> kysyy: <em>"Onko valttia?"</em></p>
+                  ${avail.length > 0 ? `
+                    <p class="text-xs text-slate-300">Valitse, minkä ehjän parisi kerrot:</p>
+                    <div class="flex flex-wrap justify-center gap-2">
+                      ${avail.map(s => `
+                        <button data-respond-suit="${s}" class="px-4 py-2 rounded-xl btn-gold text-sm font-extrabold">
+                          ${suitIconHtml(s)} ${SUIT_META[s].name} (+${SUIT_META[s].points})
+                        </button>
+                      `).join('')}
+                    </div>
+                  ` : `
+                    <p class="text-xs text-slate-300">Sinulla ei ole ehjää valttiparia.</p>
+                    <button id="btn-respond-no-trump" class="w-full py-2.5 rounded-xl btn-subtle text-sm font-bold">
+                      Vastaa: Ei ole valttia
+                    </button>
+                  `}
+                </div>
+              `;
+            } else {
+              centerHtml = `
+                <div class="wood-panel rounded-2xl p-4 w-full max-w-sm text-center space-y-3 z-20">
+                  <div class="text-xs font-bold uppercase tracking-wider text-sky-300">Puolikaskysymys pariltasi</div>
+                  <p class="text-sm text-white"><strong>${escapeHtml(getSeatName(data, ask.askerSeat))}</strong> kysyy: <em>"Onko ${suitIconHtml(ask.suit)} ${SUIT_META[ask.suit].name}-puolikasta?"</em></p>
+                  <button id="btn-respond-half" class="w-full py-2.5 rounded-xl ${ask.partnerHasNeeded ? 'btn-gold' : 'btn-subtle'} text-sm font-extrabold">
+                    ${ask.partnerHasNeeded ? `Vastaa: Löytyy ${suitIconHtml(ask.suit)}!` : `Vastaa: Ei ole ${suitIconHtml(ask.suit)}-puolikasta`}
+                  </button>
+                </div>
+              `;
+            }
+          } else {
+            centerHtml = `
+              <div class="wood-panel rounded-2xl px-4 py-3 text-center text-xs sm:text-sm text-sky-100 z-20">
+                💬 <strong>${escapeHtml(getSeatName(data, ask.askerSeat))}</strong> kysyi ${ask.kind === 'full' ? 'valttia' : `${suitIconHtml(ask.suit)}-puolikasta`} – odotetaan parin vastausta...
+              </div>
+            `;
+          }
+        } else if (ask.stage === 'asker_decide') {
+          if (mySeat === ask.askerSeat) {
+            centerHtml = `
+              <div class="wood-panel rounded-2xl p-4 w-full max-w-sm text-center space-y-3 z-20">
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Valtti löytyi!</div>
+                <p class="text-sm text-white">Pariltasi löytyy <strong>${suitIconHtml(ask.foundSuit)} ${SUIT_META[ask.foundSuit].name} (+${SUIT_META[ask.foundSuit].points} p)</strong>. Haluatko tehdä valtin heti?</p>
+                <div class="flex gap-2">
+                  <button id="btn-accept-trump" class="flex-1 py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                    👑 Tee ${suitIconHtml(ask.foundSuit)}-valtti
+                  </button>
+                  <button id="btn-decline-trump" class="px-4 py-2.5 rounded-xl btn-subtle text-sm font-bold">
+                    Ei nyt
+                  </button>
+                </div>
+              </div>
+            `;
+          } else {
+            centerHtml = `
+              <div class="wood-panel rounded-2xl px-4 py-3 text-center text-xs sm:text-sm text-amber-100 z-20">
+                ⏳ <strong>${escapeHtml(getSeatName(data, ask.askerSeat))}</strong> päättää, tekeekö ${suitIconHtml(ask.foundSuit)}-valtin...
+              </div>
+            `;
+          }
+        }
+      } else if (g.phase === 'deal_end' || g.phase === 'game_over') {
+        const s = g.dealSummary;
+        const isHost = data.hostUid === uiState.user.uid;
+        centerHtml = `
+          <div class="wood-panel rounded-2xl p-4 sm:p-5 w-full max-w-md space-y-3 z-20 text-left">
+            <div class="text-center space-y-1">
+              <div class="text-xs font-bold uppercase tracking-wider text-amber-300">
+                ${g.phase === 'game_over' ? '🏆 PELI PÄÄTTYI!' : `Jako #${s.dealNumber} päättyi`}
+              </div>
+              ${g.phase === 'game_over' ? `
+                <div class="font-serif-title text-2xl font-extrabold text-amber-200">
+                  ${getTeamShort(g.winnerTeam)} voitti pelin!
+                </div>
+              ` : ''}
+              <p class="text-xs text-slate-200">${escapeHtml(s.outcomeNote)}</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              ${[0, 1].map(team => {
+                const trumps = s.teamTrumps?.[String(team)] || [];
+                const d = s.delta[team];
+                return `
+                  <div class="rounded-xl bg-slate-950/65 border border-white/10 p-2.5 space-y-1">
+                    <div class="font-extrabold ${team === 0 ? 'text-amber-300' : 'text-sky-300'} flex justify-between">
+                      <span>${getTeamShort(team)}</span>
+                      <span>${s.tricksWon[team]} tikkiä</span>
+                    </div>
+                    <div class="text-slate-300">Kortit: ${s.cardPoints[team]}${s.lastTrickBonus[team] ? ' +20' : ''}</div>
+                    <div class="text-slate-300">Valtit: ${trumps.length ? trumps.map(suitIconHtml).join(' ') + ` (${s.trumpPoints[team]})` : '0'}</div>
+                    <div class="text-slate-400">Yht: ${s.rawTotal[team]} (pyör. ${s.roundedTotal[team]})</div>
+                    <div class="pt-1 border-t border-white/10 font-extrabold flex justify-between text-sm">
+                      <span class="${d >= 0 ? 'text-emerald-300' : 'text-red-300'}">${d >= 0 ? '+' : ''}${d}</span>
+                      <span class="text-white">${s.scoresAfter[team]} p</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${isHost ? `
+              <button id="btn-next-deal" class="w-full py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                ${g.phase === 'game_over' ? '🔄 Aloita uusi peli' : '▶️ Seuraava jako'}
+              </button>
+            ` : `
+              <div class="text-center text-xs text-slate-300 italic">Odotetaan isännän jatkavan seuraavaan jakoon...</div>
+            `}
+          </div>
+        `;
+      } else {
+        // Active trick play area (up to 4 cards positioned by relative player seat)
+        const winPlay = getTrickWinningPlay(g.currentTrick, g.currentTrump);
+        const posStyles = {
+          top: 'top-1 left-1/2 -translate-x-1/2',
+          bottom: 'bottom-1 left-1/2 -translate-x-1/2',
+          left: 'left-2 sm:left-4 top-1/2 -translate-y-1/2',
+          right: 'right-2 sm:right-4 top-1/2 -translate-y-1/2',
+        };
+        const throwAnimCls = {
+          bottom: 'throw-from-bottom',
+          top: 'throw-from-top',
+          left: 'throw-from-left',
+          right: 'throw-from-right',
+        };
+
+        const trickCardsHtml = (g.currentTrick || []).map((play, idx) => {
+          const rel = seatToRel[play.seat];
+          const playKey = `${play.seat}_${play.card}`;
+          const isNew = uiState.newlyPlayedTrickKey === playKey;
+          const isWin = g.phase === 'trick_pause' && winPlay && winPlay.seat === play.seat;
+          return `
+            <div class="absolute ${posStyles[rel]}" style="z-index:${10 + idx};">
+              <div class="${isNew ? throwAnimCls[rel] : ''}">
+                ${renderPlayingCardHtml(play.card, {
+                  sizeClass: 'trick-card-size',
+                  compact: true,
+                  extraClass: isWin ? 'winning-trick-card' : '',
+                })}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        centerHtml = `
+          <div class="relative w-56 h-44 sm:w-72 sm:h-52 flex items-center justify-center">
+            <div class="felt-center-ring"></div>
+            ${g.currentTrick.length === 0 ? `
+              <div class="text-center px-3">
+                <div class="text-xs font-semibold text-emerald-100/75">Tikki #${g.completedTricks.length + 1} / 9</div>
+                <div class="text-[11px] text-amber-200/85 mt-0.5">${escapeHtml(getSeatName(data, g.turn))} aloittaa</div>
+              </div>
+            ` : trickCardsHtml}
+          </div>
+        `;
+      }
+
+      // Trick View Request / Display Overlay
+      let trickViewBanner = '';
+      if (g.trickViewRequest) {
+        const tv = g.trickViewRequest;
+        const targetTrick = tv.which === 'first'
+          ? g.completedTricks[0]
+          : g.completedTricks[g.completedTricks.length - 1];
+        if (tv.status === 'pending') {
+          const isHolder = mySeat === tv.holderSeat || data.hostUid === uiState.user.uid;
+          trickViewBanner = `
+            <div class="wood-panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs sm:text-sm border-sky-400/40">
+              <span>👁️ <strong>${escapeHtml(getSeatName(data, tv.requesterSeat))}</strong> pyytää ${tv.which === 'first' ? '1. tikin' : 'edellisen tikin'} nähtäväksi.</span>
+              ${isHolder ? `
+                <div class="flex gap-2">
+                  <button id="btn-approve-trick-view" class="px-3 py-1 rounded-lg btn-emerald text-xs font-bold">Näytä kaikille</button>
+                  <button id="btn-close-trick-view" class="px-2.5 py-1 rounded-lg btn-subtle text-xs">Sulje</button>
+                </div>
+              ` : '<span class="text-slate-300 italic">Odotetaan haltijaa...</span>'}
+            </div>
+          `;
+        } else if (tv.status === 'showing' && targetTrick) {
+          trickViewBanner = `
+            <div class="wood-panel rounded-2xl p-3 space-y-2 border-amber-300/40">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-amber-200">👁️ Tikki #${targetTrick.trickNumber} (voittaja: ${escapeHtml(getSeatName(data, targetTrick.winner))})</span>
+                <button id="btn-close-trick-view" class="px-2.5 py-1 rounded-lg btn-subtle text-xs font-bold">✕ Sulje</button>
+              </div>
+              <div class="flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
+                ${targetTrick.cards.map(p => `
+                  <div class="flex flex-col items-center gap-1">
+                    ${renderPlayingCardHtml(p.card, { sizeClass: 'w-12 h-[70px] sm:w-14 sm:h-[82px]', compact: true })}
+                    <span class="text-[10px] text-slate-300">${escapeHtml(getSeatName(data, p.seat))}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      // Action bar above player's hand during own lead turn
+      let leadActionBar = '';
+      if (g.phase === 'playing' && !g.activeAsk && !uiState.dealAnimActive && g.currentTrick.length === 0 && mySeat === g.turn) {
+        const canImmediate = canMakeTrumpImmediately(g, mySeat);
+        const ownPairs = canImmediate ? getIntactPairs(g, mySeat) : [];
+        const canAsk = !g.askedThisTurn && !g.trumpMadeThisTurn;
+        leadActionBar = `
+          <div class="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap px-1 max-w-full">
+            ${ownPairs.map(s => `
+              <button data-declare-own="${s}" class="px-2.5 sm:px-3 py-1.5 rounded-xl btn-gold text-xs sm:text-sm font-bold">
+                👑 Oma ${suitIconHtml(s)}-valtti (+${SUIT_META[s].points})
+              </button>
+            `).join('')}
+            ${canAsk ? `
+              <button id="btn-open-ask-modal" class="px-3 py-1.5 rounded-xl btn-emerald text-xs sm:text-sm font-semibold">
+                💬 Kysy valttia / puolikasta${!canImmediate ? ' (jää odottamaan)' : ''}
+              </button>
+            ` : ''}
+            ${g.trumpMadeThisTurn ? `
+              <span class="px-2.5 py-1 rounded-full bg-black/40 border border-amber-300/30 text-[11px] text-amber-200/90">Valtti tehty tällä vuorolla (ei uutta valttia tai kysymystä)</span>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // Trick inspection & reaction toolbar
+      const hasCompletedTricks = (g.completedTricks || []).length > 0;
+      const trickViewBtns = hasCompletedTricks && mySeat >= 0 ? `
+        <button id="btn-view-first-trick" class="px-2.5 py-1 rounded-xl btn-subtle text-[11px] font-semibold">👁️ 1. tikki</button>
+        ${g.completedTricks.length > 1 ? `<button id="btn-view-last-trick" class="px-2.5 py-1 rounded-xl btn-subtle text-[11px] font-semibold">👁️ Ed. tikki</button>` : ''}
+      ` : '';
+
+      const reactionToolbar = mySeat >= 0 ? `
+        <div class="relative">
+          <button id="btn-toggle-reactions" class="px-2.5 py-1 rounded-xl btn-subtle text-xs font-semibold">😊 Reaktiot</button>
+          ${uiState.reactionPickerOpen ? `
+            <div class="absolute bottom-full right-0 mb-2 wood-panel rounded-2xl p-2 flex items-center gap-1 shadow-2xl z-50">
+              ${REACTION_EMOJIS.map(em => `
+                <button data-send-reaction="${em}" class="w-9 h-9 rounded-xl hover:bg-white/15 flex items-center justify-center text-xl transition-transform hover:scale-125">${em}</button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      ` : '';
+
+      // Player's Hand (adaptive responsive width & negative margin so 9 or 13 cards NEVER overflow mobile)
+      const myHand = mySeat >= 0 ? (g.hands[String(mySeat)] || []) : [];
+      const isExchange = (g.phase === 'exchange_give' && mySeat === getPartner(g.bidderSeat)) ||
+                         (g.phase === 'exchange_return' && mySeat === g.bidderSeat);
+      const isMyPlayTurn = g.phase === 'playing' && !g.activeAsk && !uiState.dealAnimActive && mySeat === g.turn;
+      const legalCards = isMyPlayTurn ? getLegalCards(myHand, g.currentTrick, g.currentTrump) : [];
+
+      const vw = Math.max(320, window.innerWidth || 390);
+      const availWidth = Math.min(vw - 24, 780);
+      const cardCount = Math.max(1, myHand.length);
+      const baseCardW = vw < 420 ? 54 : (vw < 640 ? 60 : 72);
+      const baseCardH = Math.round(baseCardW * 1.46);
+      let stepPx = baseCardW + 4;
+      if (cardCount > 1) {
+        const maxStep = Math.floor((availWidth - baseCardW) / (cardCount - 1));
+        stepPx = Math.min(baseCardW + 4, Math.max(20, maxStep));
+      }
+      const overlapPx = Math.max(0, baseCardW - stepPx);
+
+      const handHtml = myHand.map((cardId, idx) => {
+        const isSel = uiState.selectedCards.includes(cardId);
+        const isReceived = g.phase === 'exchange_return' && mySeat === g.bidderSeat && (g.receivedCards || []).includes(cardId);
+        const isLegal = isExchange || (isMyPlayTurn && legalCards.includes(cardId));
+        const isDisabled = isMyPlayTurn && !legalCards.includes(cardId);
+
+        const cls = [
+          isLegal ? 'playable' : '',
+          isSel ? 'selected' : '',
+          isReceived && !isSel ? 'received-highlight' : '',
+          isDisabled ? 'disabled-card' : '',
+          uiState.dealAnimActive ? 'hand-deal-enter' : '',
+        ].filter(Boolean).join(' ');
+
+        const marginLeft = idx === 0 ? 0 : (overlapPx > 0 ? -overlapPx : 4);
+        const animDelay = uiState.dealAnimActive ? `animation-delay:${(0.85 + idx * 0.06).toFixed(2)}s;` : '';
+        const style = `width:${baseCardW}px; height:${baseCardH}px; margin-left:${marginLeft}px; z-index:${idx + 1}; ${animDelay}`;
+
+        return renderPlayingCardHtml(cardId, {
+          sizeClass: '',
+          compact: baseCardW < 64,
+          inlineStyle: style,
+          extraClass: cls,
+          dataAttr: `data-hand-card="${cardId}"`,
+        });
+      }).join('');
+
+      return `
+        <div class="flex-1 flex flex-col w-full max-w-5xl mx-auto px-2 sm:px-4 py-2 gap-2 min-h-dvh">
+          <!-- Top Bar -->
+          <div class="wood-panel rounded-2xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <span class="px-2.5 py-1 rounded-xl bg-amber-400/15 border border-amber-300/30 text-amber-200 text-xs font-extrabold">
+                A: ${g.scores[0]}
+              </span>
+              <span class="px-2.5 py-1 rounded-xl bg-sky-400/15 border border-sky-300/30 text-sky-200 text-xs font-extrabold">
+                B: ${g.scores[1]}
+              </span>
+              ${trumpChip}
+              ${!g.noBidDeal && g.targetBid > 0 ? `
+                <span class="px-2 py-1 rounded-xl bg-white/10 text-[11px] font-bold text-amber-100">
+                  🎯 ${g.targetBid}
+                </span>
+              ` : ''}
+            </div>
+
+            <div class="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+              <button id="btn-copy-invite" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold" title="Kopioi kutsulinkki">🔗</button>
+              <button id="btn-open-scoreboard" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold">📊 Pisteet</button>
+              <button id="btn-open-log" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold">📜 Loki</button>
+              <button id="btn-open-rules" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold">📖</button>
+              <button id="btn-toggle-sound" class="px-2.5 py-1.5 rounded-xl btn-subtle text-xs font-semibold">${uiState.soundEnabled ? '🔊' : '🔇'}</button>
+              <button id="btn-leave-room" class="px-2.5 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-200 text-xs font-semibold">Poistu</button>
+            </div>
+          </div>
+
+          ${trickViewBanner}
+
+          <!-- Main Emerald Card Table -->
+          <div class="table-felt rounded-[28px] sm:rounded-[36px] flex-1 relative flex flex-col justify-between p-2.5 sm:p-5 overflow-visible min-h-[340px] sm:min-h-[420px]">
+            ${trumpBannerHtml}
+            ${uiState.dealAnimActive ? renderDealAnimationOverlay(seatToRel[g.dealer]) : ''}
+
+            <!-- Top Seat (Partner) -->
+            <div class="flex flex-col items-center gap-1 z-10">
+              ${renderSeatBadge(data, relSeats.top, 'top', wonCounts)}
+              ${pendingHtml}
+            </div>
+
+            <!-- Middle Row: Left Seat | Center Trick/Panel | Right Seat -->
+            <div class="flex-1 flex items-center justify-between gap-1 sm:gap-3 my-2 relative">
+              <div class="z-10 shrink-0">${renderSeatBadge(data, relSeats.left, 'left', wonCounts)}</div>
+              <div class="flex-1 flex items-center justify-center min-w-0">${centerHtml}</div>
+              <div class="z-10 shrink-0">${renderSeatBadge(data, relSeats.right, 'right', wonCounts)}</div>
+            </div>
+
+            <!-- Bottom Seat (Viewer) + Utilities -->
+            <div class="flex items-center justify-between gap-2 flex-wrap z-20">
+              <div class="flex items-center gap-1.5">${trickViewBtns}</div>
+              <div>${renderSeatBadge(data, relSeats.bottom, 'bottom', wonCounts)}</div>
+              <div class="flex items-center gap-1.5">${reactionToolbar}</div>
+            </div>
+          </div>
+
+          <!-- Own Lead Actions + Player Hand -->
+          <div class="flex flex-col items-center gap-2 pb-1">
+            ${leadActionBar}
+            ${mySeat >= 0 ? `
+              <div class="w-full flex items-end justify-center pt-3 pb-1 overflow-visible">
+                <div class="flex items-end justify-center">${handHtml}</div>
+              </div>
+            ` : `
+              <div class="text-xs text-slate-400 py-2">Katsojatila – seuraat peliä pöydän laidalta.</div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModalLayer() {
+      const root = document.getElementById('modal-root');
+      if (!root) return;
+      if (!uiState.openModal) {
+        root.innerHTML = '';
+        return;
+      }
+
+      let title = '';
+      let bodyHtml = '';
+
+      if (uiState.openModal === 'rules') {
+        title = '📖 Huutopussi – Meidän säännöt';
+        bodyHtml = `
+          <div class="space-y-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
+            <section>
+              <h4 class="font-bold text-amber-300 mb-1">Pelaajat, kortit ja jako</h4>
+              <ul class="list-disc pl-5 space-y-0.5">
+                <li>4 pelaajaa kahtena parina (vastakkain istuvat ovat pari).</li>
+                <li>36 korttia (6–A), jokaiselle 9. Vahvuusjärjestys: <strong>A, 10, K, Q, J, 9, 8, 7, 6</strong>.</li>
+                <li>Jakaja aloittaa jaon seuraavasta pelaajasta; viimeinen kortti tulee jakajalle.</li>
+              </ul>
+            </section>
+            <section>
+              <h4 class="font-bold text-amber-300 mb-1">Huuto ja korttien vaihto</h4>
+              <ul class="list-disc pl-5 space-y-0.5">
+                <li>Huutamisen aloittaa jakajasta seuraava myötäpäivään. Alin huuto 60, korotukset 5 välein (max 420).</li>
+                <li>Ensimmäisen huutovuorossa olevan on pakko huutaa. Passannut ei palaa huutoon.</li>
+                <li>Huutajan pari antaa huutajalle 4 korttia. Huutaja voi korottaa tavoitetta ja palauttaa 4 korttia.</li>
+                <li>Huutaja aloittaa 1. tikin. Alussa ei ole valttia.</li>
+              </ul>
+            </section>
+            <section>
+              <h4 class="font-bold text-amber-300 mb-1">Pakot tikissä</h4>
+              <ol class="list-decimal pl-5 space-y-0.5">
+                <li>Samaa maata ja korkeampi kuin pöydän korkein, jos voit.</li>
+                <li>Muuten samaa maata.</li>
+                <li>Muuten valtti, korkeampi kuin pöydän korkein valtti, jos voit.</li>
+                <li>Muuten mikä tahansa valtti.</li>
+                <li>Muuten mikä tahansa kortti.</li>
+              </ol>
+            </section>
+            <section>
+              <h4 class="font-bold text-amber-300 mb-1">Valtin kysyminen ja voimaantulo</h4>
+              <ul class="list-disc pl-5 space-y-0.5">
+                <li>Kysyä saa vain omalla tikin aloitusvuorolla, kerran vuorossa, eikä enää sen jälkeen, jos tällä vuorolla on jo tehty valtti.</li>
+                <li>Voit kysyä parilta valttia (K+Q) tai maan puolikasta, jos sinulla on K tai Q.</li>
+                <li>Kysyminen hajottaa omat parisi. Puolikkaan kysyminen hajottaa myös parisi koossa olevat parit.</li>
+                <li>Ensimmäinen valtti vaatii, että <strong>juuri edellinen tikki</strong> oli sinun tai parisi aloittama ja voittama. Ennen tätä valttia tai puolikasta saa kysyä, mutta se jää odottamaan ja tulee voimaan vasta ehdon täyttyessä.</li>
+                <li>Kun yksi valtti on jo tehty, seuraavan valtin saa tehdä heti voitettuaan tikin (vaikka se ei olisi oma aloittama).</li>
+                <li><strong>Yhdellä vuorolla voi tehdä vain yhden valtin, eikä valtin tekemisen jälkeen voi enää kysyä samalla vuorolla.</strong></li>
+                <li>Kukin maa voi olla valttina vain kerran jaossa. Uusi valtti korvaa vanhan.</li>
+                <li>Valttipisteet: <strong>${suitIconHtml('S')} 40, ${suitIconHtml('C')} 60, ${suitIconHtml('D')} 80, ${suitIconHtml('H')} 100</strong>.</li>
+              </ul>
+            </section>
+            <section>
+              <h4 class="font-bold text-amber-300 mb-1">Pisteet, huudon lasku ja voitto</h4>
+              <ul class="list-disc pl-5 space-y-0.5">
+                <li>A 11, 10 10, K 4, Q 3, J 2. Viimeinen tikki 20 (yht. 140 + valtit). Pisteet lasketaan päässä.</li>
+                <li>Huutajapari saa tavoitteensa, jos pyöristämättömät pisteet riittävät, muuten menettää tavoitteen.</li>
+                <li>Kaikki 9 tikkiä huutajaparille → vastustaja menettää alkuperäisen huudon. 0 tikkiä → huutajapari menettää 2× tavoitteen.</li>
+                <li>Huutokielto: pari jolla on ≤ −500 ei saa huutaa. Jos molemmat kiellossa, ei huutoa/vaihtoa.</li>
+                <li>Ensimmäisenä 500 pistettä saavuttanut pari voittaa (samassa jaossa suurempi voittaa).</li>
+              </ul>
+            </section>
+          </div>
+        `;
+      } else if (uiState.openModal === 'scoreboard') {
+        const g = uiState.roomData?.game;
+        title = '📊 Pöytäkirja';
+        const hist = g?.history || [];
+        bodyHtml = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-3 text-center">
+              <div class="rounded-2xl bg-amber-400/15 border border-amber-300/35 p-3">
+                <div class="text-xs font-bold text-amber-200">Pari A</div>
+                <div class="text-2xl font-extrabold text-white mt-0.5">${g ? g.scores[0] : 0}</div>
+              </div>
+              <div class="rounded-2xl bg-sky-400/15 border border-sky-300/35 p-3">
+                <div class="text-xs font-bold text-sky-200">Pari B</div>
+                <div class="text-2xl font-extrabold text-white mt-0.5">${g ? g.scores[1] : 0}</div>
+              </div>
+            </div>
+            ${hist.length === 0 ? `
+              <p class="text-xs text-slate-400 text-center py-4">Ei vielä päättyneitä jakoja. Kesken olevan jaon pisteet lasketaan päässä!</p>
+            ` : `
+              <div class="space-y-2">
+                ${[...hist].reverse().map(h => `
+                  <div class="rounded-xl bg-slate-950/60 border border-white/10 p-3 text-xs space-y-1">
+                    <div class="flex justify-between font-bold text-amber-200">
+                      <span>Jako #${h.dealNumber}</span>
+                      <span>${h.noBidDeal ? 'Ei huutoa' : `${getTeamShort(h.bidTeam)} huusi ${h.originalBid}${h.targetBid > h.originalBid ? ` → ${h.targetBid}` : ''}`}</span>
+                    </div>
+                    <div class="text-slate-300">${escapeHtml(h.outcomeNote)}</div>
+                    <div class="flex justify-between pt-1 border-t border-white/10 font-bold">
+                      <span>Pari A: ${h.delta[0] >= 0 ? '+' : ''}${h.delta[0]} (${h.scoresAfter[0]})</span>
+                      <span>Pari B: ${h.delta[1] >= 0 ? '+' : ''}${h.delta[1]} (${h.scoresAfter[1]})</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (uiState.openModal === 'log') {
+        const g = uiState.roomData?.game;
+        title = '📜 Tapahtumaloki';
+        const items = [...(g?.log || [])].reverse();
+        bodyHtml = items.length === 0
+          ? '<p class="text-xs text-slate-400">Ei vielä tapahtumia.</p>'
+          : `<div class="space-y-1.5 text-xs text-slate-200">
+               ${items.map(it => `<div class="px-3 py-2 rounded-xl bg-white/5 border border-white/5">${escapeHtml(it.msg)}</div>`).join('')}
+             </div>`;
+      } else if (uiState.openModal === 'ask') {
+        const data = uiState.roomData;
+        const g = data?.game;
+        const mySeat = data?.seats.findIndex(s => s && !s.isBot && s.uid === uiState.user.uid);
+        const halfOpts = (g && mySeat >= 0) ? getHalfAskOptions(g, mySeat) : [];
+        const ownPairs = (g && mySeat >= 0) ? getIntactPairs(g, mySeat) : [];
+        const canImmediate = (g && mySeat >= 0) ? canMakeTrumpImmediately(g, mySeat) : false;
+        title = '💬 Kysy valttia tai puolikasta';
+        bodyHtml = `
+          <div class="space-y-4">
+            ${!canImmediate ? `
+              <div class="p-3 rounded-xl bg-sky-500/15 border border-sky-400/35 text-xs text-sky-100">
+                ⏳ Ensimmäistä valttia ei voi vielä tehdä heti (vaatii juuri edellisen, oman parin aloittaman tikin voiton). Jos valtti löytyy, se jää odottamaan ja tulee voimaan ehdon täyttyessä.
+              </div>
+            ` : ''}
+            ${ownPairs.length > 0 ? `
+              <div class="p-3 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-100">
+                ⚠️ Huom! Sinulla on omassa kädessäsi ehjä pari (${ownPairs.map(s => suitIconHtml(s)).join(' ')}). Kysyminen <strong>hajottaa omat parisi</strong>!
+              </div>
+            ` : ''}
+
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Kysy parilta valttia (K+Q)</div>
+              <p class="text-xs text-amber-100/75">Parisi ilmoittaa ehjän valttiparinsa (jos useampi, hän valitsee minkä sanoo).</p>
+              <button id="btn-modal-ask-full" class="w-full py-2.5 rounded-xl btn-gold text-sm font-extrabold">
+                Kysy: "Onko valttia?"
+              </button>
+            </div>
+
+            <div class="pt-3 border-t border-white/10 space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Kysy maan puolikasta</div>
+              <p class="text-xs text-amber-100/75">Puolikkaan kysyminen hajottaa sekä omat että parisi koossa olevat parit.</p>
+              ${halfOpts.length > 0 ? `
+                <div class="grid grid-cols-2 gap-2">
+                  ${halfOpts.map(o => `
+                    <button data-modal-ask-half="${o.suit}" class="py-2.5 px-3 rounded-xl btn-emerald text-sm font-bold">
+                      ${suitIconHtml(o.suit)} ${SUIT_META[o.suit].name} (+${SUIT_META[o.suit].points})
+                    </button>
+                  `).join('')}
+                </div>
+              ` : `
+                <p class="text-xs text-slate-400 italic">Sinulla ei ole käyttämättömien maiden yksittäistä kuningasta tai rouvaa.</p>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      root.innerHTML = `
+        <div id="modal-backdrop" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+          <div class="wood-panel modal-card-anim rounded-[26px] w-full max-w-lg max-h-[86dvh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+              <h3 class="font-serif-title text-lg sm:text-xl font-bold text-amber-100">${title}</h3>
+              <button id="btn-close-modal" class="w-8 h-8 rounded-lg btn-subtle flex items-center justify-center font-bold">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto custom-scroll">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+
+      const backdrop = document.getElementById('modal-backdrop');
+      if (backdrop) {
+        backdrop.onclick = (e) => {
+          if (e.target === backdrop) {
+            uiState.openModal = null;
+            renderModalLayer();
+          }
+        };
+      }
+      const btnClose = document.getElementById('btn-close-modal');
+      if (btnClose) btnClose.onclick = () => { uiState.openModal = null; renderModalLayer(); };
+
+      const btnAskFull = document.getElementById('btn-modal-ask-full');
+      if (btnAskFull) {
+        btnAskFull.onclick = () => {
+          uiState.openModal = null;
+          renderModalLayer();
+          dispatchRoomAction('ask_full_trump', {});
+        };
+      }
+      document.querySelectorAll('[data-modal-ask-half]').forEach(btn => {
+        btn.onclick = () => {
+          const suit = btn.getAttribute('data-modal-ask-half');
+          uiState.openModal = null;
+          renderModalLayer();
+          dispatchRoomAction('ask_half_trump', { suit });
+        };
+      });
+    }
+
+    // =========================================================================
+    // 10. MAIN RENDER & EVENT BINDING
+    // =========================================================================
+
+    function render() {
+      const app = document.getElementById('app');
+      if (!app) return;
+
+      if (uiState.screen === 'loading') {
+        app.innerHTML = renderLoadingScreen();
+      } else if (uiState.screen === 'home' || !uiState.roomData) {
+        app.innerHTML = renderHomeScreen();
+      } else if (!uiState.roomData.game) {
+        app.innerHTML = renderLobbyScreen(uiState.roomData);
+      } else {
+        app.innerHTML = renderGameScreen(uiState.roomData);
+      }
+
+      bindEvents();
+      renderModalLayer();
+    }
+
+    function bindEvents() {
+      // Home Screen
+      const inputNick = document.getElementById('input-nickname');
+      if (inputNick) {
+        inputNick.oninput = (e) => { uiState.nickname = e.target.value; };
+        inputNick.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            if (uiState.joinInputCode.trim()) joinRoom(uiState.nickname, uiState.joinInputCode);
+            else createRoom(uiState.nickname);
+          }
+        };
+      }
+      const inputCode = document.getElementById('input-room-code');
+      if (inputCode) {
+        inputCode.oninput = (e) => { uiState.joinInputCode = e.target.value.toUpperCase(); };
+        inputCode.onkeydown = (e) => {
+          if (e.key === 'Enter') joinRoom(uiState.nickname, uiState.joinInputCode);
+        };
+      }
+      const btnCreate = document.getElementById('btn-create-room');
+      if (btnCreate) btnCreate.onclick = () => createRoom(uiState.nickname);
+
+      const btnJoin = document.getElementById('btn-join-room');
+      if (btnJoin) btnJoin.onclick = () => joinRoom(uiState.nickname, uiState.joinInputCode);
+
+      // Common Header Controls
+      const btnRules = document.getElementById('btn-open-rules');
+      if (btnRules) btnRules.onclick = () => { uiState.openModal = 'rules'; renderModalLayer(); };
+
+      const btnScore = document.getElementById('btn-open-scoreboard');
+      if (btnScore) btnScore.onclick = () => { uiState.openModal = 'scoreboard'; renderModalLayer(); };
+
+      const btnLog = document.getElementById('btn-open-log');
+      if (btnLog) btnLog.onclick = () => { uiState.openModal = 'log'; renderModalLayer(); };
+
+      const btnToggleSound = document.getElementById('btn-toggle-sound');
+      if (btnToggleSound) btnToggleSound.onclick = toggleSound;
+
+      const btnLeave = document.getElementById('btn-leave-room');
+      if (btnLeave) btnLeave.onclick = leaveRoom;
+
+      const btnCopyCode = document.getElementById('btn-copy-code');
+      if (btnCopyCode && uiState.roomCode) {
+        btnCopyCode.onclick = () => copyTextToClipboard(uiState.roomCode, `Huonekoodi ${uiState.roomCode} kopioitu!`);
+      }
+      const copyInviteAction = () => {
+        const url = buildInviteUrl(uiState.roomCode);
+        copyTextToClipboard(url, '🔗 Kutsulinkki kopioitu leikepöydälle!');
+      };
+      const btnCopyInvite = document.getElementById('btn-copy-invite');
+      if (btnCopyInvite && uiState.roomCode) btnCopyInvite.onclick = copyInviteAction;
+      const btnCopyInviteCenter = document.getElementById('btn-copy-invite-center');
+      if (btnCopyInviteCenter && uiState.roomCode) btnCopyInviteCenter.onclick = copyInviteAction;
+
+      // Reactions
+      const btnToggleReactions = document.getElementById('btn-toggle-reactions');
+      if (btnToggleReactions) {
+        btnToggleReactions.onclick = (e) => {
+          e.stopPropagation();
+          uiState.reactionPickerOpen = !uiState.reactionPickerOpen;
+          render();
+        };
+      }
+      document.querySelectorAll('[data-send-reaction]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const emoji = btn.getAttribute('data-send-reaction');
+          uiState.reactionPickerOpen = false;
+          render();
+          dispatchRoomAction('send_reaction', { emoji });
+        };
+      });
+
+      // Lobby Controls
+      document.querySelectorAll('[data-sit-seat]').forEach(btn => {
+        btn.onclick = () => dispatchRoomAction('sit', { seat: Number(btn.getAttribute('data-sit-seat')), name: uiState.nickname || 'Pelaaja' });
+      });
+      const btnStand = document.getElementById('btn-stand-up');
+      if (btnStand) btnStand.onclick = () => dispatchRoomAction('stand', {});
+
+      document.querySelectorAll('[data-add-bot]').forEach(btn => {
+        btn.onclick = () => dispatchRoomAction('add_bot', { seat: Number(btn.getAttribute('data-add-bot')) });
+      });
+      document.querySelectorAll('[data-remove-bot]').forEach(btn => {
+        btn.onclick = () => dispatchRoomAction('remove_bot', { seat: Number(btn.getAttribute('data-remove-bot')) });
+      });
+      const btnFillBots = document.getElementById('btn-fill-bots');
+      if (btnFillBots) btnFillBots.onclick = () => dispatchRoomAction('fill_bots', {});
+
+      const btnStartGame = document.getElementById('btn-start-game');
+      if (btnStartGame) btnStartGame.onclick = () => dispatchRoomAction('start_game', {});
+
+      // Bidding Controls
+      const g = uiState.roomData?.game;
+      if (!g) return;
+
+      const minBid = g.bidding.highestBid === 0 ? 60 : g.bidding.highestBid + 5;
+      const btnBidMinus = document.getElementById('btn-bid-minus');
+      if (btnBidMinus) btnBidMinus.onclick = () => { uiState.bidAmount = Math.max(minBid, uiState.bidAmount - 5); render(); };
+      const btnBidPlus = document.getElementById('btn-bid-plus');
+      if (btnBidPlus) btnBidPlus.onclick = () => { uiState.bidAmount = Math.min(420, Math.max(minBid, uiState.bidAmount) + 5); render(); };
+      document.querySelectorAll('[data-quick-bid]').forEach(btn => {
+        btn.onclick = () => { uiState.bidAmount = Number(btn.getAttribute('data-quick-bid')); render(); };
+      });
+      const btnSubmitBid = document.getElementById('btn-submit-bid');
+      if (btnSubmitBid) btnSubmitBid.onclick = () => dispatchRoomAction('bid', { amount: Math.max(minBid, Math.min(420, uiState.bidAmount)) });
+      const btnPassBid = document.getElementById('btn-pass-bid');
+      if (btnPassBid) btnPassBid.onclick = () => dispatchRoomAction('pass_bid', {});
+
+      // Exchange Controls
+      const btnConfirmGive = document.getElementById('btn-confirm-give');
+      if (btnConfirmGive) {
+        btnConfirmGive.onclick = () => {
+          const cards = [...uiState.selectedCards];
+          uiState.selectedCards = [];
+          dispatchRoomAction('exchange_give', { cards });
+        };
+      }
+      const btnRaiseMinus = document.getElementById('btn-raise-minus');
+      if (btnRaiseMinus) btnRaiseMinus.onclick = () => { uiState.raiseAmount = Math.max(g.originalBid, uiState.raiseAmount - 5); render(); };
+      const btnRaisePlus = document.getElementById('btn-raise-plus');
+      if (btnRaisePlus) btnRaisePlus.onclick = () => { uiState.raiseAmount = Math.min(420, Math.max(g.originalBid, uiState.raiseAmount) + 5); render(); };
+      const btnConfirmReturn = document.getElementById('btn-confirm-return');
+      if (btnConfirmReturn) {
+        btnConfirmReturn.onclick = () => {
+          const cards = [...uiState.selectedCards];
+          const targetBid = Math.max(g.originalBid, Math.min(420, uiState.raiseAmount));
+          uiState.selectedCards = [];
+          dispatchRoomAction('exchange_return', { cards, targetBid });
+        };
+      }
+
+      // Trump Actions
+      document.querySelectorAll('[data-declare-own]').forEach(btn => {
+        btn.onclick = () => dispatchRoomAction('declare_own_trump', { suit: btn.getAttribute('data-declare-own') });
+      });
+      const btnOpenAsk = document.getElementById('btn-open-ask-modal');
+      if (btnOpenAsk) btnOpenAsk.onclick = () => { uiState.openModal = 'ask'; renderModalLayer(); };
+
+      document.querySelectorAll('[data-respond-suit]').forEach(btn => {
+        btn.onclick = () => dispatchRoomAction('respond_ask', { suit: btn.getAttribute('data-respond-suit') });
+      });
+      const btnNoTrump = document.getElementById('btn-respond-no-trump');
+      if (btnNoTrump) btnNoTrump.onclick = () => dispatchRoomAction('respond_ask', { suit: null });
+      const btnRespHalf = document.getElementById('btn-respond-half');
+      if (btnRespHalf) btnRespHalf.onclick = () => dispatchRoomAction('respond_ask', {});
+      const btnAcceptTrump = document.getElementById('btn-accept-trump');
+      if (btnAcceptTrump) btnAcceptTrump.onclick = () => dispatchRoomAction('decide_immediate_trump', { accept: true });
+      const btnDeclineTrump = document.getElementById('btn-decline-trump');
+      if (btnDeclineTrump) btnDeclineTrump.onclick = () => dispatchRoomAction('decide_immediate_trump', { accept: false });
+
+      // Trick View Controls
+      const btnViewFirst = document.getElementById('btn-view-first-trick');
+      if (btnViewFirst) btnViewFirst.onclick = () => dispatchRoomAction('request_trick_view', { which: 'first' });
+      const btnViewLast = document.getElementById('btn-view-last-trick');
+      if (btnViewLast) btnViewLast.onclick = () => dispatchRoomAction('request_trick_view', { which: 'last' });
+      const btnApproveTV = document.getElementById('btn-approve-trick-view');
+      if (btnApproveTV) btnApproveTV.onclick = () => dispatchRoomAction('approve_trick_view', {});
+      const btnCloseTV = document.getElementById('btn-close-trick-view');
+      if (btnCloseTV) btnCloseTV.onclick = () => dispatchRoomAction('close_trick_view', {});
+
+      // Next Deal
+      const btnNextDeal = document.getElementById('btn-next-deal');
+      if (btnNextDeal) btnNextDeal.onclick = () => dispatchRoomAction('next_deal', {});
+
+      // Hand Card Clicks
+      const mySeat = uiState.roomData.seats.findIndex(s => s && !s.isBot && s.uid === uiState.user.uid);
+      const isExchange = (g.phase === 'exchange_give' && mySeat === getPartner(g.bidderSeat)) ||
+                         (g.phase === 'exchange_return' && mySeat === g.bidderSeat);
+
+      document.querySelectorAll('[data-hand-card]').forEach(el => {
+        el.onclick = () => {
+          if (uiState.dealAnimActive) return;
+          const cardId = el.getAttribute('data-hand-card');
+          if (isExchange) {
+            if (uiState.selectedCards.includes(cardId)) {
+              uiState.selectedCards = uiState.selectedCards.filter(c => c !== cardId);
+              SFX.play('click');
+            } else if (uiState.selectedCards.length < 4) {
+              uiState.selectedCards = [...uiState.selectedCards, cardId];
+              SFX.play('click');
+            } else {
+              SFX.play('error');
+              showToast('Voit valita enintään 4 korttia.', 'info');
+            }
+            render();
+          } else if (g.phase === 'playing' && !g.activeAsk && mySeat === g.turn) {
+            const hand = g.hands[String(mySeat)] || [];
+            const legal = getLegalCards(hand, g.currentTrick, g.currentTrump);
+            if (!legal.includes(cardId)) {
+              SFX.play('error');
+              showToast('Tämän kortin pelaaminen on tikkipakkojen vastaista.', 'error');
+              return;
+            }
+            dispatchRoomAction('play_card', { card: cardId });
+          }
+        };
+      });
+    }
+
+    // Global subtle button click sound & close reaction picker on outside click
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (btn && !btn.disabled && btn.id !== 'btn-toggle-sound') {
+        SFX.play('click');
+      }
+      if (uiState.reactionPickerOpen && !e.target.closest('#btn-toggle-reactions') && !e.target.closest('[data-send-reaction]')) {
+        uiState.reactionPickerOpen = false;
+        render();
+      }
+    });
+
+    // Recompute adaptive mobile hand layout on resize / orientation change
+    window.addEventListener('resize', () => {
+      clearTimeout(uiState.resizeTimer);
+      uiState.resizeTimer = setTimeout(() => {
+        if (uiState.screen === 'room' && uiState.roomData?.game) {
+          render();
+        }
+      }, 120);
+    });
+
+    // Boot application
+    readInviteCodeFromUrl();
+    render();
+    initTransport();
+  </script>
+</body>
+</html>
